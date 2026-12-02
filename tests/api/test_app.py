@@ -91,3 +91,21 @@ def test_browser_preflight_is_allowed_only_for_configured_origin(simulator):
 
     assert allowed.headers["access-control-allow-origin"] == "http://localhost:5173"
     assert "access-control-allow-origin" not in refused.headers
+
+
+def test_api_refuses_to_start_without_robot_mode(monkeypatch):
+    monkeypatch.delenv("ROBOT_MODE", raising=False)
+    with pytest.raises(RuntimeError, match="ROBOT_MODE must be set"):
+        create_app(api_token=TOKEN)
+
+
+def test_api_starts_on_the_simulator_only_when_asked(monkeypatch):
+    monkeypatch.setenv("ROBOT_MODE", "simulated")
+    client = TestClient(create_app(api_token=TOKEN))
+    assert client.get("/health").status_code == 200
+
+
+def test_api_refuses_an_unknown_robot_mode(monkeypatch):
+    monkeypatch.setenv("ROBOT_MODE", "unknown")
+    with pytest.raises(RuntimeError, match="unsupported ROBOT_MODE"):
+        create_app(api_token=TOKEN)
