@@ -15,3 +15,4 @@ Règles :
 - Toute nouvelle implémentation de port rejoint les tests de contrat.
 - Code et commentaires en anglais ; aucun secret (variables dans `.env.template`).
 - Branches depuis `develop`, commits Conventional Commits en anglais, aucune mention d'IA.
+- Aucune ligne Co-Authored-By, Claude-Session, « Requested by » ni « Generated with Claude Code » dans les commits ni dans les descriptions de PR.
