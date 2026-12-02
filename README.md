@@ -10,7 +10,8 @@ the real robot and a simulator. The rest of the backend depends only on this int
 ![CI](https://github.com/GagaYaba/picrawler-backend/actions/workflows/ci.yml/badge.svg)
 
 - Step 1: project skeleton and `RobotPort` interface.
-- Step 2: `SimulatedRobot`, an in-memory implementation (posture, emergency stop, estimated pose).
+- Step 2: `SimulatedRobot`, an in-memory implementation (posture, emergency stop, estimated pose),
+  reserved for tests: `ROBOT_MODE` has no default and the API refuses to start without it.
 - Step 3: `SafeRobot`, a safety layer wrapping any `RobotPort`: speed 20 to 70, 0.25 s between
   actions, one command at a time, immediate emergency stop, sitting position on connection loss.
 
@@ -28,7 +29,7 @@ mechanical effects such as drift: it is not evidence of the real robot behaviour
 | Path | Content |
 |---|---|
 | `src/picrawler_backend/domain/` | `RobotPort` interface, data types and safety layer, no framework dependency |
-| `src/picrawler_backend/adapters/` | `RobotPort` implementations (`SimulatedRobot`) |
+| `src/picrawler_backend/adapters/` | `RobotPort` implementations (`SimulatedRobot`, tests only) |
 | `src/picrawler_backend/api/` | FastAPI application |
 | `tests/unit/` | Unit tests |
 | `tests/api/` | API tests |

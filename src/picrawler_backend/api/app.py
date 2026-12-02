@@ -61,8 +61,14 @@ class TelemetryResponse(BaseModel):
 
 
 def robot_from_environment() -> RobotPort:
-    """Build the robot implementation selected by ROBOT_MODE."""
-    mode = os.environ.get("ROBOT_MODE", "simulated")
+    """Build the robot implementation selected by ROBOT_MODE.
+
+    There is no default: a missing value stops the start-up, so that the API never
+    runs on the simulator by accident. "simulated" is meant for tests only.
+    """
+    mode = os.environ.get("ROBOT_MODE", "")
+    if not mode:
+        raise RuntimeError("ROBOT_MODE must be set (the real robot adapter is not available yet)")
     if mode == "simulated":
         return SimulatedRobot()
     raise RuntimeError(f"unsupported ROBOT_MODE: {mode!r}")
