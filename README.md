@@ -1,71 +1,76 @@
 # picrawler-backend
 
-Control and supervision API for the SunFounder PiCrawler robot.
-
-The hardware sits behind a single interface, `RobotPort`, with two implementations:
-the real robot and a simulator. The rest of the backend depends only on this interface.
-
-## Status
-
 ![CI](https://github.com/GagaYaba/picrawler-backend/actions/workflows/ci.yml/badge.svg)
 
-- Step 1: project skeleton and `RobotPort` interface.
-- Step 2: `SimulatedRobot`, an in-memory implementation (posture, emergency stop, estimated pose),
-  reserved for tests: `ROBOT_MODE` has no default and the API refuses to start without it.
-- Step 3: `SafeRobot`, a safety layer wrapping any `RobotPort`: speed 20 to 70, 0.25 s between
-  actions, one command at a time, immediate emergency stop, sitting position on connection loss.
+API de pilotage et de supervision de PeeWee, robot compagnon construit sur le SunFounder PiCrawler. Elle fait le lien entre l'application web ([picrawler-frontend](https://github.com/GagaYaba/picrawler-frontend)) et le robot. Dépôt du projet : [picrawler-control](https://github.com/GagaYaba/picrawler-control).
 
-- Step 4: contract tests (`tests/contract/`), run against every `RobotPort` implementation.
+## Architecture
 
-- Step 5a: FastAPI application (`src/picrawler_backend/api/`) with operator token authentication.
-- Step 5b: connection watchdog. The operator interface calls `POST /heartbeat` regularly;
-  after `HEARTBEAT_TIMEOUT_S` seconds (default 2) without heartbeat, the robot sits down.
-- Step 6: continuous integration (`.github/workflows/ci.yml`): lint, format, tests with
-  coverage and dependency audit on Python 3.12 and 3.13, at every push and pull request. The simulator does not reproduce
-mechanical effects such as drift: it is not evidence of the real robot behaviour.
+Le matériel est derrière une seule interface, `RobotPort`. Le reste du backend ne dépend que de cette interface.
 
-## Layout
+- `SafeRobot` enveloppe toute implémentation de `RobotPort` : vitesse de 20 à 70, 0,25 s entre deux actions, une commande à la fois, arrêt d'urgence immédiat, position assise à la perte de liaison.
+- `ConnectionWatchdog` : l'interface d'exploitation appelle `POST /heartbeat` régulièrement. Sans battement pendant `HEARTBEAT_TIMEOUT_S` secondes (2 par défaut), le robot s'assoit.
+- `SimulatedRobot` : implémentation en mémoire (posture, arrêt d'urgence, pose estimée) réservée aux tests et aux vérifications locales. Elle ne reproduit pas les effets mécaniques comme la dérive.
+- Les tests de contrat (`tests/contract/`) s'appliquent à chaque implémentation de `RobotPort`.
 
-| Path | Content |
+## Structure
+
+| Chemin | Contenu |
 |---|---|
-| `src/picrawler_backend/domain/` | `RobotPort` interface, data types and safety layer, no framework dependency |
-| `src/picrawler_backend/adapters/` | `RobotPort` implementations (`SimulatedRobot`, tests only) |
-| `src/picrawler_backend/api/` | FastAPI application |
-| `tests/unit/` | Unit tests |
-| `tests/api/` | API tests |
-| `tests/contract/` | Behaviour required from every `RobotPort` implementation |
+| `src/picrawler_backend/domain/` | Interface `RobotPort`, types de données et couche de sécurité, sans dépendance à un framework |
+| `src/picrawler_backend/adapters/` | Implémentations de `RobotPort` |
+| `src/picrawler_backend/api/` | Application FastAPI |
+| `tests/unit/` | Tests unitaires |
+| `tests/api/` | Tests de l'API |
+| `tests/contract/` | Comportement exigé de toute implémentation de `RobotPort` |
 
-## Local setup
+## API
+
+| Route | Méthode | Rôle |
+|---|---|---|
+| `/health` | GET | État du service, sans jeton |
+| `/heartbeat` | POST | Battement de l'interface d'exploitation |
+| `/telemetry` | GET | Mesures du robot |
+| `/commands/stand`, `/commands/sit` | POST | Posture |
+| `/commands/walk`, `/commands/turn` | POST | Déplacement, par `SafeRobot` |
+| `/emergency-stop`, `/emergency-stop/reset` | POST | Arrêt immédiat et réarmement |
+
+Toutes les routes, sauf `/health`, exigent l'en-tête `Authorization: Bearer <API_TOKEN>`. Documentation interactive : http://127.0.0.1:8000/docs.
+
+## Installation et lancement
+
+Python 3.12 ou plus.
 
 ```
 python -m venv .venv
-source .venv/bin/activate        # Windows: .venv\Scripts\activate
+source .venv/bin/activate        # Windows : .venv\Scripts\activate
 pip install -e ".[dev]"
+export ROBOT_MODE=simulated
+export API_TOKEN=<jeton d'au moins 32 caractères>   # Windows : set API_TOKEN=...
+uvicorn --factory picrawler_backend.api:create_app --reload
+```
+
+## Configuration
+
+Copier `.env.template` vers `.env`. Ne jamais versionner `.env` ni aucun secret.
+
+| Variable | Rôle |
+|---|---|
+| `ROBOT_MODE` | Implémentation du robot. Obligatoire, sans valeur par défaut : l'API refuse de démarrer sans elle. Valeur acceptée : `simulated` |
+| `API_TOKEN` | Jeton d'exploitation, d'au moins 32 caractères |
+| `HEARTBEAT_TIMEOUT_S` | Délai sans battement avant la position assise (2 par défaut) |
+| `CORS_ORIGINS` | Origines de navigateur autorisées, séparées par des virgules. Vide : aucune origine autorisée |
+
+## Vérifications
+
+```
 ruff check .
 ruff format --check .
 python -m pytest
 ```
 
-Requires Python 3.12 or later. Coverage below 80 % fails the test run.
-
-## Run the API locally
-
-```
-export API_TOKEN=<token of at least 32 characters>   # Windows: set API_TOKEN=...
-uvicorn --factory picrawler_backend.api:create_app --reload
-```
-
-Interactive documentation: http://127.0.0.1:8000/docs. Every route except `/health` requires
-the header `Authorization: Bearer <API_TOKEN>`.
-
-## Configuration
-
-Copy `.env.template` to `.env`. Never commit `.env` or any secret.
-
-`CORS_ORIGINS` lists the browser origins allowed to call the API (the console, for example
-`http://localhost:5173` in development). Empty by default: no browser origin is allowed.
+La CI exécute ces commandes, ainsi que `pip-audit`, sur Python 3.12 et 3.13. Une couverture inférieure à 80 % fait échouer les tests.
 
 ## Branches
 
-`main` holds releases only (pull request from `develop`, then a semantic version tag).
-Work branches start from `develop` (`feat/`, `fix/`, `chore/`, `docs/`, `refactor/`, `ci/`, `test/`).
+Le développement se fait sur `develop`. Les branches de travail (`feat/`, `fix/`, `chore/`, `docs/`, `refactor/`, `ci/`, `test/`) partent de `develop` et sont fusionnées par pull request. `main` reçoit les versions, repérées par un tag sémantique.
