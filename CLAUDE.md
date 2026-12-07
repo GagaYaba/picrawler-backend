@@ -14,5 +14,5 @@ Règles :
 - `SimulatedRobot` et `FakeAI` servent aux tests uniquement ; jamais de valeur simulée renvoyée par l'API en fonctionnement.
 - Toute nouvelle implémentation de port rejoint les tests de contrat.
 - Code et commentaires en anglais ; aucun secret (variables dans `.env.template`).
-- Branches depuis `develop`, commits Conventional Commits en anglais, aucune mention d'IA.
-- Aucune ligne Co-Authored-By, Claude-Session, « Requested by » ni « Generated with Claude Code » dans les commits ni dans les descriptions de PR.
+- Branches depuis `develop`, commits Conventional Commits en anglais.
+- Aucune attribution à un assistant IA dans les commits, les descriptions et les commentaires de PR : pas de Co-Authored-By, Claude-Session, « Requested by » ni « Generated with Claude Code ». Le sujet IA du produit (module IA, assistant embarqué) n'est pas concerné.
