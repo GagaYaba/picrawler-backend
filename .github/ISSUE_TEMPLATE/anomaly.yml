@@ -1,6 +1,6 @@
 name: Anomalie
 description: Consigner une anomalie de façon reproductible (cause, remède, statut).
-title: "[A-nn] "
+title: '[A-nn] '
 body:
   - type: input
     id: date
