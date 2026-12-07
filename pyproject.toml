@@ -9,8 +9,8 @@ description = "Control and supervision API for the SunFounder PiCrawler robot, w
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
-    "fastapi>=0.115",
-    "uvicorn>=0.55.0",
+    "fastapi>=0.165.1",
+    "uvicorn>=0.30",
 ]
 
 [project.optional-dependencies]
