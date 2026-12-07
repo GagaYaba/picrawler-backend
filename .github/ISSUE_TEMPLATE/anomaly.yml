@@ -1,0 +1,60 @@
+name: Anomalie
+description: Consigner une anomalie de façon reproductible (cause, remède, statut).
+title: "[A-nn] "
+body:
+  - type: input
+    id: date
+    attributes:
+      label: Date du constat
+      description: Format AAAA-MM-JJ.
+    validations:
+      required: true
+  - type: dropdown
+    id: environment
+    attributes:
+      label: Environnement
+      options:
+        - Simulé (tests, CI)
+        - Robot réel
+        - PC
+        - Navigateur (console)
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version ou commit
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Étapes de reproduction
+      description: Commandes exactes et résultat obtenu. Ne pas inventer de valeur.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Résultat attendu et résultat obtenu
+    validations:
+      required: true
+  - type: dropdown
+    id: severity
+    attributes:
+      label: Gravité
+      options:
+        - Bloquante
+        - Majeure
+        - Mineure
+    validations:
+      required: true
+  - type: textarea
+    id: analysis
+    attributes:
+      label: Cause, remède et préconisation
+      description: Distinguer fait vérifié, déduction et hypothèse. Indiquer [À VÉRIFIER] si la cause n'est pas établie.
+  - type: input
+    id: risk
+    attributes:
+      label: Risque lié du registre (R-nn)
