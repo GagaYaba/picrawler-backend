@@ -9,7 +9,7 @@ API de pilotage et de supervision de PeeWee, robot compagnon construit sur le Su
 Le matériel est derrière une seule interface, `RobotPort`. Le reste du backend ne dépend que de cette interface.
 
 - `SafeRobot` enveloppe toute implémentation de `RobotPort` : vitesse de 20 à 70, 0,25 s entre deux actions, une commande à la fois, arrêt d'urgence immédiat, position assise à la perte de liaison.
-- `ConnectionWatchdog` : l'interface d'exploitation appelle `POST /heartbeat` régulièrement. Sans battement pendant `HEARTBEAT_TIMEOUT_S` secondes (2 par défaut), le robot s'assoit.
+- `ConnectionWatchdog` : l'interface d'exploitation appelle `PUT /v1/heartbeat` régulièrement. Sans battement pendant `HEARTBEAT_TIMEOUT_S` secondes (2 par défaut), le robot s'assoit.
 - `SimulatedRobot` : implémentation en mémoire (posture, arrêt d'urgence, pose estimée) réservée aux tests et aux vérifications locales. Elle ne reproduit pas les effets mécaniques comme la dérive.
 - Les tests de contrat (`tests/contract/`) s'appliquent à chaque implémentation de `RobotPort`.
 
@@ -29,13 +29,15 @@ Le matériel est derrière une seule interface, `RobotPort`. Le reste du backend
 | Route | Méthode | Rôle |
 |---|---|---|
 | `/health` | GET | État du service, sans jeton |
-| `/heartbeat` | POST | Battement de l'interface d'exploitation |
-| `/telemetry` | GET | Mesures du robot |
-| `/commands/stand`, `/commands/sit` | POST | Posture |
-| `/commands/walk`, `/commands/turn` | POST | Déplacement, par `SafeRobot` |
-| `/emergency-stop`, `/emergency-stop/reset` | POST | Arrêt immédiat et réarmement |
+| `/v1/heartbeat` | PUT | Battement de l'interface d'exploitation |
+| `/v1/telemetry` | GET | Mesures du robot |
+| `/v1/posture` | PUT | Posture cible (assis, debout) |
+| `/v1/movements` | POST | Déplacement (marche, rotation), par `SafeRobot` |
+| `/v1/emergency-stop` | PUT | Enclenche (`active: true`) ou relâche l'arrêt d'urgence |
 
-Toutes les routes, sauf `/health`, exigent l'en-tête `Authorization: Bearer <API_TOKEN>`. Documentation interactive : http://127.0.0.1:8000/docs.
+Contrat de référence : `docs/web-services/openapi.yaml`. Champs JSON en camelCase, erreurs en `application/problem+json`.
+
+Toutes les routes `/v1` exigent l'en-tête `Authorization: Bearer <API_TOKEN>`. Documentation interactive : http://127.0.0.1:8000/docs.
 
 ## Installation et lancement
 

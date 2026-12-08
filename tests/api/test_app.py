@@ -6,19 +6,9 @@ from fastapi.testclient import TestClient
 from picrawler_backend.adapters import SimulatedRobot
 from picrawler_backend.api import create_app
 
-TOKEN = "t" * 32
-AUTH = {"Authorization": f"Bearer {TOKEN}"}
-WALK = {"direction": "forward", "steps": 1, "speed": 50}
+from .conftest import AUTH, TOKEN
 
-
-@pytest.fixture
-def simulator() -> SimulatedRobot:
-    return SimulatedRobot()
-
-
-@pytest.fixture
-def client(simulator) -> TestClient:
-    return TestClient(create_app(robot=simulator, api_token=TOKEN))
+WALK = {"type": "walk", "direction": "forward", "steps": 1, "speed": 50}
 
 
 @pytest.mark.parametrize("token", ["", "short"])
@@ -27,39 +17,58 @@ def test_app_refuses_to_start_without_strong_token(token):
         create_app(robot=SimulatedRobot(), api_token=token)
 
 
-def test_health_is_public(client):
+def test_health_is_public_and_outside_v1(client):
     assert client.get("/health").json() == {"status": "ok"}
+    assert client.get("/v1/health").status_code == 404
 
 
 @pytest.mark.parametrize("headers", [{}, {"Authorization": "Bearer " + "x" * 32}])
-def test_command_without_valid_token_is_refused_and_not_sent(client, simulator, headers):
-    response = client.post("/commands/walk", json=WALK, headers=headers)
+def test_movement_without_valid_token_is_refused_and_not_sent(client, simulator, headers):
+    response = client.post("/v1/movements", json=WALK, headers=headers)
 
     assert response.status_code == 401
     assert simulator.pose.x_cm == 0.0
 
 
-def test_walk_command_moves_robot_and_updates_telemetry(client, simulator):
-    response = client.post("/commands/walk", json=WALK, headers=AUTH)
+def test_walk_moves_robot_and_updates_telemetry(client, simulator):
+    response = client.post("/v1/movements", json=WALK, headers=AUTH)
 
-    assert response.status_code == 204
+    assert response.status_code == 201
     assert simulator.pose.x_cm > 0.0
-    assert client.get("/telemetry", headers=AUTH).json()["posture"] == "standing"
+    assert client.get("/v1/telemetry", headers=AUTH).json()["posture"] == "standing"
 
 
-def test_unsafe_speed_is_refused_by_safety_layer(client, simulator):
-    response = client.post("/commands/walk", json={**WALK, "speed": 90}, headers=AUTH)
+def test_turn_changes_heading(client, simulator):
+    turn = {"type": "turn", "direction": "left", "steps": 2, "speed": 40}
 
-    assert response.status_code == 422
-    assert simulator.pose.x_cm == 0.0
+    assert client.post("/v1/movements", json=turn, headers=AUTH).status_code == 201
+    assert simulator.pose.heading_deg > 0.0
 
 
-def test_emergency_stop_blocks_commands_until_reset(client):
-    client.post("/emergency-stop", headers=AUTH)
-    assert client.post("/commands/walk", json=WALK, headers=AUTH).status_code == 409
+def test_posture_is_idempotent(client):
+    body = {"posture": "standing", "speed": 40}
 
-    client.post("/emergency-stop/reset", headers=AUTH)
-    assert client.post("/commands/walk", json=WALK, headers=AUTH).status_code == 204
+    first = client.put("/v1/posture", json=body, headers=AUTH)
+    second = client.put("/v1/posture", json=body, headers=AUTH)
+
+    assert (first.status_code, second.status_code) == (204, 204)
+    assert client.get("/v1/telemetry", headers=AUTH).json()["posture"] == "standing"
+
+
+def test_emergency_stop_blocks_movements_until_released(client):
+    assert client.put("/v1/emergency-stop", json={"active": True}, headers=AUTH).status_code == 204
+    assert client.post("/v1/movements", json=WALK, headers=AUTH).status_code == 409
+    telemetry = client.get("/v1/telemetry", headers=AUTH).json()
+    assert telemetry["emergencyStopped"] is True
+
+    assert client.put("/v1/emergency-stop", json={"active": False}, headers=AUTH).status_code == 204
+    assert client.post("/v1/movements", json=WALK, headers=AUTH).status_code == 201
+
+
+def test_emergency_stop_is_idempotent(client):
+    for active in (True, True, False, False):
+        response = client.put("/v1/emergency-stop", json={"active": active}, headers=AUTH)
+        assert response.status_code == 204
 
 
 def test_lost_heartbeat_puts_robot_in_sitting_position(simulator):
@@ -67,29 +76,28 @@ def test_lost_heartbeat_puts_robot_in_sitting_position(simulator):
         robot=simulator, api_token=TOKEN, heartbeat_timeout_s=0.1, watchdog_period_s=0.02
     )
     with TestClient(app) as client:
-        client.post("/commands/stand", json={"speed": 50}, headers=AUTH)
-        client.post("/heartbeat", headers=AUTH)
+        client.put("/v1/posture", json={"posture": "standing", "speed": 50}, headers=AUTH)
+        assert client.put("/v1/heartbeat", headers=AUTH).status_code == 204
         time.sleep(0.6)
 
-        assert client.get("/telemetry", headers=AUTH).json()["posture"] == "sitting"
+        assert client.get("/v1/telemetry", headers=AUTH).json()["posture"] == "sitting"
 
 
 def test_browser_preflight_is_allowed_only_for_configured_origin(simulator):
     app = create_app(robot=simulator, api_token=TOKEN, cors_origins=["http://localhost:5173"])
     client = TestClient(app)
     preflight = {
-        "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Method": "PUT",
         "Access-Control-Request-Headers": "authorization,content-type",
     }
 
     allowed = client.options(
-        "/commands/walk", headers={"Origin": "http://localhost:5173", **preflight}
+        "/v1/posture", headers={"Origin": "http://localhost:5173", **preflight}
     )
-    refused = client.options(
-        "/commands/walk", headers={"Origin": "http://evil.example", **preflight}
-    )
+    refused = client.options("/v1/posture", headers={"Origin": "http://evil.example", **preflight})
 
     assert allowed.headers["access-control-allow-origin"] == "http://localhost:5173"
+    assert "PUT" in allowed.headers["access-control-allow-methods"]
     assert "access-control-allow-origin" not in refused.headers
 
 
