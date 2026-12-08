@@ -2,7 +2,7 @@
 
 ![CI](https://github.com/GagaYaba/picrawler-backend/actions/workflows/ci.yml/badge.svg)
 
-API de pilotage et de supervision de PeeWee, robot compagnon construit sur le SunFounder PiCrawler. Elle fait le lien entre l'application web ([picrawler-frontend](https://github.com/GagaYaba/picrawler-frontend)) et le robot. Dépôt du projet : [picrawler-control](https://github.com/GagaYaba/picrawler-control).
+API de pilotage et de supervision de PiWee, robot compagnon construit sur le SunFounder PiCrawler. Elle fait le lien entre l'application web ([picrawler-frontend](https://github.com/GagaYaba/picrawler-frontend)) et le robot. Dépôt du projet : [picrawler-control](https://github.com/GagaYaba/picrawler-control).
 
 ## Architecture
 
