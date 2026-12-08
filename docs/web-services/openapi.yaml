@@ -58,6 +58,7 @@ paths:
                 cpuTemperatureCelsius: null
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "405": { $ref: "#/components/responses/MethodNotAllowed" }
         "406": { $ref: "#/components/responses/NotAcceptable" }
         "500": { $ref: "#/components/responses/InternalError" }
 
@@ -81,6 +82,7 @@ paths:
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "405": { $ref: "#/components/responses/MethodNotAllowed" }
         "409": { $ref: "#/components/responses/EmergencyStopActive" }
         "415": { $ref: "#/components/responses/UnsupportedMediaType" }
         "422": { $ref: "#/components/responses/Unprocessable" }
@@ -125,6 +127,7 @@ paths:
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "405": { $ref: "#/components/responses/MethodNotAllowed" }
         "406": { $ref: "#/components/responses/NotAcceptable" }
         "409": { $ref: "#/components/responses/EmergencyStopActive" }
         "415": { $ref: "#/components/responses/UnsupportedMediaType" }
@@ -159,6 +162,7 @@ paths:
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "405": { $ref: "#/components/responses/MethodNotAllowed" }
         "415": { $ref: "#/components/responses/UnsupportedMediaType" }
         "422": { $ref: "#/components/responses/Unprocessable" }
         "500": { $ref: "#/components/responses/InternalError" }
@@ -177,6 +181,7 @@ paths:
           description: Pulsation enregistrée.
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "405": { $ref: "#/components/responses/MethodNotAllowed" }
         "500": { $ref: "#/components/responses/InternalError" }
 
 components:
@@ -364,6 +369,20 @@ components:
             type: "urn:peewee:problem:not-found"
             title: Ressource introuvable
             status: 404
+    MethodNotAllowed:
+      description: Verbe HTTP non pris en charge sur ce chemin.
+      headers:
+        Allow:
+          description: Verbes acceptés sur ce chemin.
+          schema: { type: string }
+          example: GET
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          example:
+            type: "urn:peewee:problem:method-not-allowed"
+            title: Méthode non autorisée
+            status: 405
     NotAcceptable:
       description: Format demandé indisponible (seul le JSON est servi).
       content:

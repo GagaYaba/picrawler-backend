@@ -69,3 +69,9 @@ def test_204_responses_have_no_body(client):
 
     assert [r.status_code for r in calls] == [204, 204, 204]
     assert all(r.content == b"" for r in calls)
+
+
+def test_every_operation_documents_the_problems_of_the_framework(contract):
+    for path, item in contract["paths"].items():
+        for operation in item.values():
+            assert {"404", "405", "500"} <= set(operation["responses"]), path
