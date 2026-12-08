@@ -1,6 +1,6 @@
 # picrawler-backend
 
-API FastAPI de PeeWee. Hexagonal : `domain/` sans framework ; matériel derrière `RobotPort`, IA derrière `AIPort`.
+API FastAPI de PiWee. Hexagonal : `domain/` sans framework ; matériel derrière `RobotPort`, IA derrière `AIPort`.
 
 Vérifier avant de finir (coller les lignes de résumé) :
     pip install -e ".[dev]"
