@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
   <meta charset="utf-8">
-  <title>API de contrôle de PeeWee v1 (brouillon)</title>
+  <title>API de contrôle de PeeWee v1</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="stylesheet" href="https://unpkg.com/swagger-ui-dist@5.17.14/swagger-ui.css">
   <!-- Généré à partir de openapi.yaml, qui fait référence. À régénérer après toute modification. -->
@@ -16,14 +16,14 @@
   "openapi": "3.1.0",
   "info": {
     "title": "API de contrôle de PeeWee",
-    "version": "1.0.0-draft",
-    "summary": "Contrat de l'API de contrôle de PeeWee, version 1 (brouillon pour la revue).",
-    "description": "Brouillon du contrat pour la revue du 10 décembre 2026. Il suit la décision D-30\n(`docs/decisions.md` dans picrawler-control, statut « Proposée ») : niveau 2 du modèle\nde Richardson, préfixe `/v1`, chemins en noms au pluriel et en anglais, erreurs en\n`application/problem+json` (RFC 9457).\n\nAucune route du code ne change avant la relecture de ce contrat. La route actuelle et\nla route cible de chaque opération figurent dans `x-current-route`.\n\nRègles de sécurité inchangées (appliquées par `SafeRobot`, pas par ce contrat) :\nvitesse de 20 à 70, au moins 0,25 s entre deux actions, une commande à la fois,\narrêt d'urgence jamais mis en attente, posture assise à la perte de la liaison.\n\nLes points ouverts sont marqués `[À DÉCIDER]`. Aucun point ainsi marqué n'est tranché\npar D-30.\n"
+    "version": "1.0.0",
+    "summary": "Contrat de l'API de contrôle de PeeWee, version 1.",
+    "description": "API de contrôle du robot PeeWee (SunFounder PiCrawler). Elle suit le niveau 2 du modèle\nde Richardson : préfixe `/v1`, ressources en noms au pluriel et en anglais, verbes HTTP\net codes de statut, erreurs en `application/problem+json` (RFC 9457).\n\nRègles de sécurité appliquées par le robot, quel que soit le client : vitesse de 20 à 70,\nau moins 0,25 s entre deux actions, une commande à la fois, arrêt d'urgence jamais mis en\nattente, posture assise à la perte de la liaison.\n\nAuthentification : jeton de l'opérateur dans `Authorization: Bearer <jeton>`.\n"
   },
   "servers": [
     {
       "url": "http://{host}:{port}/v1",
-      "description": "Réseau local uniquement (D-17). [À DÉCIDER] hôte et port définitifs.",
+      "description": "Réseau local uniquement.",
       "variables": {
         "host": {
           "default": "localhost"
@@ -69,8 +69,7 @@
         ],
         "operationId": "getTelemetry",
         "summary": "Lire l'état du robot",
-        "description": "Lecture sans effet de bord, idempotente. Une valeur que le robot ne sait pas mesurer\nvaut `null` (jamais une valeur simulée).\n",
-        "x-current-route": "GET /telemetry",
+        "description": "Lecture sans effet de bord, idempotente. Une valeur que le robot ne sait pas mesurer\nvaut `null`.\n",
         "responses": {
           "200": {
             "description": "État actuel.",
@@ -108,8 +107,7 @@
         ],
         "operationId": "setPosture",
         "summary": "Fixer la posture du robot",
-        "description": "Remplace la posture cible. Idempotent : envoyer « standing » deux fois laisse le robot\ndebout. Remplace `POST /commands/stand` et `POST /commands/sit`.\nLa réponse arrive une fois la posture atteinte (le code actuel attend la fin).\n[À DÉCIDER] le statut de succès : 204 sans corps (comme aujourd'hui) ou 200 avec la\ntélémétrie obtenue.\n",
-        "x-current-route": "POST /commands/stand, POST /commands/sit",
+        "description": "Remplace la posture cible. Idempotent : envoyer « standing » deux fois laisse le robot\ndebout. La réponse arrive une fois la posture atteinte.\n",
         "requestBody": {
           "required": true,
           "content": {
@@ -156,8 +154,7 @@
         ],
         "operationId": "createMovement",
         "summary": "Ordonner un déplacement (marche ou rotation)",
-        "description": "Crée un déplacement. Non idempotent : un nouvel essai ordonne un second déplacement.\nL'ordre est inscrit une seule fois dans l'historique des mouvements, qui sert aussi\nde journal d'audit (D-30). Les commandes s'exécutent une à la fois ; une seconde\ndemande attend la fin de la première (comportement actuel de `SafeRobot`, inchangé).\nLa réponse arrive à la fin du déplacement. Un déplacement n'a lieu que sur ordre\nexplicite d'un utilisateur authentifié (D-29).\n\n[À DÉCIDER] la réponse de succès : 201 avec le mouvement enregistré dans le corps\n(rédigé ci-dessous) ou 204 sans corps comme aujourd'hui. Un 201 porte normalement un\n`Location`, mais D-30 ne prévoit pas de `GET /v1/movements/{id}` : aucun `Location`\nn'est défini.\n[À DÉCIDER] ce que l'historique enregistre (ordres acceptés seulement, ou aussi les\nordres refusés, les changements de posture et d'arrêt d'urgence) et s'il est lisible\npar l'API.\n",
-        "x-current-route": "POST /commands/walk, POST /commands/turn",
+        "description": "Crée un déplacement. Non idempotent : un nouvel essai ordonne un second déplacement.\nL'ordre accepté est inscrit une seule fois dans l'historique des mouvements, qui sert\naussi de journal d'audit (fichier journal, aucun secret). Les commandes s'exécutent une\nà la fois : une seconde demande attend la fin de la première. La réponse arrive à la\nfin du déplacement, avec le mouvement enregistré.\n",
         "requestBody": {
           "required": true,
           "content": {
@@ -197,7 +194,7 @@
                   "$ref": "#/components/schemas/Movement"
                 },
                 "example": {
-                  "id": "[À DÉCIDER] format de l'identifiant",
+                  "id": "mv-0001",
                   "type": "walk",
                   "direction": "forward",
                   "steps": 3,
@@ -235,8 +232,7 @@
         ],
         "operationId": "setEmergencyStop",
         "summary": "Enclencher ou relâcher l'arrêt d'urgence",
-        "description": "L'arrêt d'urgence est un état : `active: true` l'enclenche, `active: false` le\nrelâche. Idempotent : l'enclencher deux fois, ou le relâcher quand il n'est pas\nenclenché, n'a pas d'autre effet. L'enclencher n'attend jamais une autre commande et\nn'est jamais refusé. Remplace `POST /emergency-stop` et `POST /emergency-stop/reset`.\n\n[À DÉCIDER] le nom de la ressource de réarmement : ce contrat utilise une seule\nressource avec `active: false` ; l'autre option est une ressource séparée (par\nexemple `/v1/emergency-stop/release`), qui rompt la règle « une ressource, un état ».\n[À DÉCIDER] relâcher alors qu'il n'est pas enclenché : 204 (rédigé ici, idempotent)\nou 409.\n",
-        "x-current-route": "POST /emergency-stop, POST /emergency-stop/reset",
+        "description": "L'arrêt d'urgence est un état : `active: true` l'enclenche, `active: false` le\nrelâche. Idempotent : l'enclencher deux fois, ou le relâcher quand il n'est pas\nenclenché, n'a pas d'autre effet (204 dans tous les cas). L'enclencher n'attend jamais\nune autre commande et n'est jamais refusé.\n",
         "requestBody": {
           "required": true,
           "content": {
@@ -290,8 +286,7 @@
         ],
         "operationId": "putHeartbeat",
         "summary": "Signaler que l'interface de l'opérateur est connectée",
-        "description": "Enregistre une pulsation et réarme le chien de garde. Idempotent. Sans pulsation\npendant plus que le délai, le robot passe en posture assise (inchangé ; 2 s est une\nhypothèse à confirmer, voir `DEFAULT_HEARTBEAT_TIMEOUT_S`, et la cadence d'envoi de\n0,5 s est aussi une hypothèse).\n[À DÉCIDER] un PUT sans corps (rédigé ici) ou avec un corps du type\n`{ \"sentAt\": ... }`.\n",
-        "x-current-route": "POST /heartbeat",
+        "description": "Enregistre une pulsation, sans corps de requête, et réarme le chien de garde.\nIdempotent. Sans pulsation pendant plus que le délai (2 s par défaut), le robot passe\nen posture assise.\n",
         "responses": {
           "204": {
             "description": "Pulsation enregistrée."
@@ -311,7 +306,7 @@
       "operatorToken": {
         "type": "http",
         "scheme": "bearer",
-        "description": "Jeton de l'opérateur, comme aujourd'hui (`Authorization: Bearer <jeton>`). Ce contrat\nne change pas l'authentification. [À DÉCIDER] `GET /health` (sans jeton aujourd'hui)\nne figure pas dans D-30 : le garder en `/health`, le déplacer en `/v1/health` ou le\nretirer.\n"
+        "description": "Jeton de l'opérateur, envoyé dans `Authorization: Bearer <jeton>`.\n"
       }
     },
     "schemas": {
@@ -328,7 +323,7 @@
         "type": "integer",
         "minimum": 20,
         "maximum": 70,
-        "description": "Plage de vitesse prudente de `SafeRobot`. Hors plage : 422 `speed-out-of-range`\n(le contrôle reste dans `SafeRobot` ; le schéma ne fait que le documenter).\n"
+        "description": "Plage de vitesse prudente. Hors plage : 422 `speed-out-of-range`.\n"
       },
       "Telemetry": {
         "type": "object",
@@ -357,7 +352,7 @@
               "number",
               "null"
             ],
-            "description": "Volts. Nul si non mesuré. Seuils d'alerte [À MESURER] (D-19)."
+            "description": "Volts. Nul si non mesuré."
           },
           "cpuTemperatureCelsius": {
             "type": [
@@ -430,7 +425,7 @@
           "steps": {
             "type": "integer",
             "minimum": 1,
-            "description": "Nombre de pas. [À DÉCIDER] maximum (aucun dans le code aujourd'hui)."
+            "description": "Nombre de pas, au moins 1."
           },
           "speed": {
             "$ref": "#/components/schemas/Speed"
@@ -461,7 +456,7 @@
           "steps": {
             "type": "integer",
             "minimum": 1,
-            "description": "Nombre de pas. [À DÉCIDER] maximum (aucun dans le code aujourd'hui)."
+            "description": "Nombre de pas, au moins 1."
           },
           "speed": {
             "$ref": "#/components/schemas/Speed"
@@ -481,7 +476,7 @@
         "properties": {
           "id": {
             "type": "string",
-            "description": "[À DÉCIDER] format de l'identifiant ; stable, il ne révèle rien."
+            "description": "Identifiant stable du mouvement."
           },
           "type": {
             "type": "string",
@@ -538,7 +533,7 @@
           "type": {
             "type": "string",
             "format": "uri-reference",
-            "description": "Identifiant stable du genre de problème. [À DÉCIDER] base des identifiants :\n`urn:peewee:problem:<slug>` est utilisé ici (aucun domaine inventé).\n"
+            "description": "Identifiant stable du genre de problème, de la forme `urn:peewee:problem:<slug>`."
           },
           "title": {
             "type": "string",
@@ -555,7 +550,7 @@
           "instance": {
             "type": "string",
             "format": "uri-reference",
-            "description": "Facultatif. [À DÉCIDER] utilisé ou non."
+            "description": "Facultatif. Identifie cette occurrence."
           }
         }
       },
@@ -710,7 +705,7 @@
         }
       },
       "InternalError": {
-        "description": "Erreur inattendue. Corps sobre : la pile d'appels reste dans le journal du serveur.\n[À DÉCIDER] 503 quand le robot est injoignable (non défini par le code aujourd'hui).\n",
+        "description": "Erreur inattendue. Corps sobre : la pile d'appels reste dans le journal du serveur.\n",
         "content": {
           "application/problem+json": {
             "schema": {

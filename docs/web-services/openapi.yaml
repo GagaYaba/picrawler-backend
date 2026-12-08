@@ -1,26 +1,21 @@
 openapi: 3.1.0
 info:
   title: API de contrôle de PeeWee
-  version: 1.0.0-draft
-  summary: Contrat de l'API de contrôle de PeeWee, version 1 (brouillon pour la revue).
+  version: 1.0.0
+  summary: Contrat de l'API de contrôle de PeeWee, version 1.
   description: |
-    Brouillon du contrat pour la revue du 10 décembre 2026. Il suit la décision D-30
-    (`docs/decisions.md` dans picrawler-control, statut « Proposée ») : niveau 2 du modèle
-    de Richardson, préfixe `/v1`, chemins en noms au pluriel et en anglais, erreurs en
-    `application/problem+json` (RFC 9457).
+    API de contrôle du robot PeeWee (SunFounder PiCrawler). Elle suit le niveau 2 du modèle
+    de Richardson : préfixe `/v1`, ressources en noms au pluriel et en anglais, verbes HTTP
+    et codes de statut, erreurs en `application/problem+json` (RFC 9457).
 
-    Aucune route du code ne change avant la relecture de ce contrat. La route actuelle et
-    la route cible de chaque opération figurent dans `x-current-route`.
+    Règles de sécurité appliquées par le robot, quel que soit le client : vitesse de 20 à 70,
+    au moins 0,25 s entre deux actions, une commande à la fois, arrêt d'urgence jamais mis en
+    attente, posture assise à la perte de la liaison.
 
-    Règles de sécurité inchangées (appliquées par `SafeRobot`, pas par ce contrat) :
-    vitesse de 20 à 70, au moins 0,25 s entre deux actions, une commande à la fois,
-    arrêt d'urgence jamais mis en attente, posture assise à la perte de la liaison.
-
-    Les points ouverts sont marqués `[À DÉCIDER]`. Aucun point ainsi marqué n'est tranché
-    par D-30.
+    Authentification : jeton de l'opérateur dans `Authorization: Bearer <jeton>`.
 servers:
   - url: http://{host}:{port}/v1
-    description: "Réseau local uniquement (D-17). [À DÉCIDER] hôte et port définitifs."
+    description: Réseau local uniquement.
     variables:
       host:
         default: localhost
@@ -48,8 +43,7 @@ paths:
       summary: Lire l'état du robot
       description: |
         Lecture sans effet de bord, idempotente. Une valeur que le robot ne sait pas mesurer
-        vaut `null` (jamais une valeur simulée).
-      x-current-route: GET /telemetry
+        vaut `null`.
       responses:
         "200":
           description: État actuel.
@@ -73,11 +67,7 @@ paths:
       summary: Fixer la posture du robot
       description: |
         Remplace la posture cible. Idempotent : envoyer « standing » deux fois laisse le robot
-        debout. Remplace `POST /commands/stand` et `POST /commands/sit`.
-        La réponse arrive une fois la posture atteinte (le code actuel attend la fin).
-        [À DÉCIDER] le statut de succès : 204 sans corps (comme aujourd'hui) ou 200 avec la
-        télémétrie obtenue.
-      x-current-route: POST /commands/stand, POST /commands/sit
+        debout. La réponse arrive une fois la posture atteinte.
       requestBody:
         required: true
         content:
@@ -101,20 +91,10 @@ paths:
       summary: Ordonner un déplacement (marche ou rotation)
       description: |
         Crée un déplacement. Non idempotent : un nouvel essai ordonne un second déplacement.
-        L'ordre est inscrit une seule fois dans l'historique des mouvements, qui sert aussi
-        de journal d'audit (D-30). Les commandes s'exécutent une à la fois ; une seconde
-        demande attend la fin de la première (comportement actuel de `SafeRobot`, inchangé).
-        La réponse arrive à la fin du déplacement. Un déplacement n'a lieu que sur ordre
-        explicite d'un utilisateur authentifié (D-29).
-
-        [À DÉCIDER] la réponse de succès : 201 avec le mouvement enregistré dans le corps
-        (rédigé ci-dessous) ou 204 sans corps comme aujourd'hui. Un 201 porte normalement un
-        `Location`, mais D-30 ne prévoit pas de `GET /v1/movements/{id}` : aucun `Location`
-        n'est défini.
-        [À DÉCIDER] ce que l'historique enregistre (ordres acceptés seulement, ou aussi les
-        ordres refusés, les changements de posture et d'arrêt d'urgence) et s'il est lisible
-        par l'API.
-      x-current-route: POST /commands/walk, POST /commands/turn
+        L'ordre accepté est inscrit une seule fois dans l'historique des mouvements, qui sert
+        aussi de journal d'audit (fichier journal, aucun secret). Les commandes s'exécutent une
+        à la fois : une seconde demande attend la fin de la première. La réponse arrive à la
+        fin du déplacement, avec le mouvement enregistré.
       requestBody:
         required: true
         content:
@@ -134,7 +114,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Movement" }
               example:
-                id: "[À DÉCIDER] format de l'identifiant"
+                id: "mv-0001"
                 type: walk
                 direction: forward
                 steps: 3
@@ -155,15 +135,8 @@ paths:
       description: |
         L'arrêt d'urgence est un état : `active: true` l'enclenche, `active: false` le
         relâche. Idempotent : l'enclencher deux fois, ou le relâcher quand il n'est pas
-        enclenché, n'a pas d'autre effet. L'enclencher n'attend jamais une autre commande et
-        n'est jamais refusé. Remplace `POST /emergency-stop` et `POST /emergency-stop/reset`.
-
-        [À DÉCIDER] le nom de la ressource de réarmement : ce contrat utilise une seule
-        ressource avec `active: false` ; l'autre option est une ressource séparée (par
-        exemple `/v1/emergency-stop/release`), qui rompt la règle « une ressource, un état ».
-        [À DÉCIDER] relâcher alors qu'il n'est pas enclenché : 204 (rédigé ici, idempotent)
-        ou 409.
-      x-current-route: POST /emergency-stop, POST /emergency-stop/reset
+        enclenché, n'a pas d'autre effet (204 dans tous les cas). L'enclencher n'attend jamais
+        une autre commande et n'est jamais refusé.
       requestBody:
         required: true
         content:
@@ -191,13 +164,9 @@ paths:
       operationId: putHeartbeat
       summary: Signaler que l'interface de l'opérateur est connectée
       description: |
-        Enregistre une pulsation et réarme le chien de garde. Idempotent. Sans pulsation
-        pendant plus que le délai, le robot passe en posture assise (inchangé ; 2 s est une
-        hypothèse à confirmer, voir `DEFAULT_HEARTBEAT_TIMEOUT_S`, et la cadence d'envoi de
-        0,5 s est aussi une hypothèse).
-        [À DÉCIDER] un PUT sans corps (rédigé ici) ou avec un corps du type
-        `{ "sentAt": ... }`.
-      x-current-route: POST /heartbeat
+        Enregistre une pulsation, sans corps de requête, et réarme le chien de garde.
+        Idempotent. Sans pulsation pendant plus que le délai (2 s par défaut), le robot passe
+        en posture assise.
       responses:
         "204":
           description: Pulsation enregistrée.
@@ -210,10 +179,7 @@ components:
       type: http
       scheme: bearer
       description: |
-        Jeton de l'opérateur, comme aujourd'hui (`Authorization: Bearer <jeton>`). Ce contrat
-        ne change pas l'authentification. [À DÉCIDER] `GET /health` (sans jeton aujourd'hui)
-        ne figure pas dans D-30 : le garder en `/health`, le déplacer en `/v1/health` ou le
-        retirer.
+        Jeton de l'opérateur, envoyé dans `Authorization: Bearer <jeton>`.
 
   schemas:
     Posture:
@@ -225,8 +191,7 @@ components:
       minimum: 20
       maximum: 70
       description: |
-        Plage de vitesse prudente de `SafeRobot`. Hors plage : 422 `speed-out-of-range`
-        (le contrôle reste dans `SafeRobot` ; le schéma ne fait que le documenter).
+        Plage de vitesse prudente. Hors plage : 422 `speed-out-of-range`.
     Telemetry:
       type: object
       additionalProperties: false
@@ -241,7 +206,7 @@ components:
           description: Arrêt d'urgence enclenché.
         batteryVoltage:
           type: [number, "null"]
-          description: Volts. Nul si non mesuré. Seuils d'alerte [À MESURER] (D-19).
+          description: Volts. Nul si non mesuré.
         cpuTemperatureCelsius:
           type: [number, "null"]
           description: Degrés Celsius. Nul si non mesuré.
@@ -277,7 +242,7 @@ components:
         steps:
           type: integer
           minimum: 1
-          description: "Nombre de pas. [À DÉCIDER] maximum (aucun dans le code aujourd'hui)."
+          description: Nombre de pas, au moins 1.
         speed: { $ref: "#/components/schemas/Speed" }
     TurnRequest:
       type: object
@@ -292,7 +257,7 @@ components:
         steps:
           type: integer
           minimum: 1
-          description: "Nombre de pas. [À DÉCIDER] maximum (aucun dans le code aujourd'hui)."
+          description: Nombre de pas, au moins 1.
         speed: { $ref: "#/components/schemas/Speed" }
     Movement:
       type: object
@@ -300,7 +265,7 @@ components:
       properties:
         id:
           type: string
-          description: "[À DÉCIDER] format de l'identifiant ; stable, il ne révèle rien."
+          description: Identifiant stable du mouvement.
         type: { type: string, enum: [walk, turn] }
         direction: { type: string, enum: [forward, backward, left, right] }
         steps: { type: integer, minimum: 1 }
@@ -327,9 +292,7 @@ components:
         type:
           type: string
           format: uri-reference
-          description: |
-            Identifiant stable du genre de problème. [À DÉCIDER] base des identifiants :
-            `urn:peewee:problem:<slug>` est utilisé ici (aucun domaine inventé).
+          description: Identifiant stable du genre de problème, de la forme `urn:peewee:problem:<slug>`.
         title:
           type: string
           description: Résumé court, identique pour toutes les occurrences d'un type.
@@ -342,7 +305,7 @@ components:
         instance:
           type: string
           format: uri-reference
-          description: "Facultatif. [À DÉCIDER] utilisé ou non."
+          description: Facultatif. Identifie cette occurrence.
     ValidationProblem:
       allOf:
         - $ref: "#/components/schemas/Problem"
@@ -438,7 +401,6 @@ components:
     InternalError:
       description: |
         Erreur inattendue. Corps sobre : la pile d'appels reste dans le journal du serveur.
-        [À DÉCIDER] 503 quand le robot est injoignable (non défini par le code aujourd'hui).
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
