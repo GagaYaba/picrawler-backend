@@ -1,0 +1,730 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>API de contrôle de PeeWee v1</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" href="https://unpkg.com/swagger-ui-dist@5.17.14/swagger-ui.css">
+  <!-- Généré à partir de openapi.yaml, qui fait référence. À régénérer après toute modification. -->
+</head>
+<body>
+  <div id="swagger-ui"></div>
+  <script src="https://unpkg.com/swagger-ui-dist@5.17.14/swagger-ui-bundle.js"></script>
+  <script>
+    window.ui = SwaggerUIBundle({
+      spec: {
+  "openapi": "3.1.0",
+  "info": {
+    "title": "API de contrôle de PeeWee",
+    "version": "1.0.0",
+    "summary": "Contrat de l'API de contrôle de PeeWee, version 1.",
+    "description": "API de contrôle du robot PeeWee (SunFounder PiCrawler). Elle suit le niveau 2 du modèle\nde Richardson : préfixe `/v1`, ressources en noms au pluriel et en anglais, verbes HTTP\net codes de statut, erreurs en `application/problem+json` (RFC 9457).\n\nRègles de sécurité appliquées par le robot, quel que soit le client : vitesse de 20 à 70,\nau moins 0,25 s entre deux actions, une commande à la fois, arrêt d'urgence jamais mis en\nattente, posture assise à la perte de la liaison.\n\nAuthentification : jeton de l'opérateur dans `Authorization: Bearer <jeton>`.\n"
+  },
+  "servers": [
+    {
+      "url": "http://{host}:{port}/v1",
+      "description": "Réseau local uniquement.",
+      "variables": {
+        "host": {
+          "default": "localhost"
+        },
+        "port": {
+          "default": "8000"
+        }
+      }
+    }
+  ],
+  "security": [
+    {
+      "operatorToken": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "telemetry",
+      "description": "Lecture de l'état du robot."
+    },
+    {
+      "name": "posture",
+      "description": "Posture sur place (assis, debout)."
+    },
+    {
+      "name": "movements",
+      "description": "Déplacements (marche, rotation)."
+    },
+    {
+      "name": "emergency-stop",
+      "description": "Arrêt d'urgence."
+    },
+    {
+      "name": "heartbeat",
+      "description": "Pulsation de l'interface de l'opérateur."
+    }
+  ],
+  "paths": {
+    "/telemetry": {
+      "get": {
+        "tags": [
+          "telemetry"
+        ],
+        "operationId": "getTelemetry",
+        "summary": "Lire l'état du robot",
+        "description": "Lecture sans effet de bord, idempotente. Une valeur que le robot ne sait pas mesurer\nvaut `null`.\n",
+        "responses": {
+          "200": {
+            "description": "État actuel.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Telemetry"
+                },
+                "example": {
+                  "posture": "sitting",
+                  "connected": true,
+                  "emergencyStopped": false,
+                  "batteryVoltage": null,
+                  "cpuTemperatureCelsius": null
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/posture": {
+      "put": {
+        "tags": [
+          "posture"
+        ],
+        "operationId": "setPosture",
+        "summary": "Fixer la posture du robot",
+        "description": "Remplace la posture cible. Idempotent : envoyer « standing » deux fois laisse le robot\ndebout. La réponse arrive une fois la posture atteinte.\n",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PostureRequest"
+              },
+              "example": {
+                "posture": "standing",
+                "speed": 40
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Posture atteinte."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "409": {
+            "$ref": "#/components/responses/EmergencyStopActive"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/movements": {
+      "post": {
+        "tags": [
+          "movements"
+        ],
+        "operationId": "createMovement",
+        "summary": "Ordonner un déplacement (marche ou rotation)",
+        "description": "Crée un déplacement. Non idempotent : un nouvel essai ordonne un second déplacement.\nL'ordre accepté est inscrit une seule fois dans l'historique des mouvements, qui sert\naussi de journal d'audit (fichier journal, aucun secret). Les commandes s'exécutent une\nà la fois : une seconde demande attend la fin de la première. La réponse arrive à la\nfin du déplacement, avec le mouvement enregistré.\n",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MovementRequest"
+              },
+              "examples": {
+                "walk": {
+                  "summary": "Marcher en avant",
+                  "value": {
+                    "type": "walk",
+                    "direction": "forward",
+                    "steps": 3,
+                    "speed": 40
+                  }
+                },
+                "turn": {
+                  "summary": "Tourner à gauche",
+                  "value": {
+                    "type": "turn",
+                    "direction": "left",
+                    "steps": 2,
+                    "speed": 40
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Déplacement effectué et enregistré.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Movement"
+                },
+                "example": {
+                  "id": "mv-0001",
+                  "type": "walk",
+                  "direction": "forward",
+                  "steps": 3,
+                  "speed": 40,
+                  "requestedAt": "2026-12-10T09:30:00+01:00"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "409": {
+            "$ref": "#/components/responses/EmergencyStopActive"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/emergency-stop": {
+      "put": {
+        "tags": [
+          "emergency-stop"
+        ],
+        "operationId": "setEmergencyStop",
+        "summary": "Enclencher ou relâcher l'arrêt d'urgence",
+        "description": "L'arrêt d'urgence est un état : `active: true` l'enclenche, `active: false` le\nrelâche. Idempotent : l'enclencher deux fois, ou le relâcher quand il n'est pas\nenclenché, n'a pas d'autre effet (204 dans tous les cas). L'enclencher n'attend jamais\nune autre commande et n'est jamais refusé.\n",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmergencyStopRequest"
+              },
+              "examples": {
+                "engage": {
+                  "summary": "Enclencher",
+                  "value": {
+                    "active": true
+                  }
+                },
+                "release": {
+                  "summary": "Relâcher",
+                  "value": {
+                    "active": false
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "État appliqué."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/heartbeat": {
+      "put": {
+        "tags": [
+          "heartbeat"
+        ],
+        "operationId": "putHeartbeat",
+        "summary": "Signaler que l'interface de l'opérateur est connectée",
+        "description": "Enregistre une pulsation, sans corps de requête, et réarme le chien de garde.\nIdempotent. Sans pulsation pendant plus que le délai (2 s par défaut), le robot passe\nen posture assise.\n",
+        "responses": {
+          "204": {
+            "description": "Pulsation enregistrée."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "operatorToken": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Jeton de l'opérateur, envoyé dans `Authorization: Bearer <jeton>`.\n"
+      }
+    },
+    "schemas": {
+      "Posture": {
+        "type": "string",
+        "enum": [
+          "sitting",
+          "standing",
+          "moving"
+        ],
+        "description": "`moving` n'est donné que par la télémétrie ; il ne peut pas être demandé."
+      },
+      "Speed": {
+        "type": "integer",
+        "minimum": 20,
+        "maximum": 70,
+        "description": "Plage de vitesse prudente. Hors plage : 422 `speed-out-of-range`.\n"
+      },
+      "Telemetry": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "posture",
+          "connected",
+          "emergencyStopped",
+          "batteryVoltage",
+          "cpuTemperatureCelsius"
+        ],
+        "properties": {
+          "posture": {
+            "$ref": "#/components/schemas/Posture"
+          },
+          "connected": {
+            "type": "boolean",
+            "description": "Liaison avec l'opérateur active."
+          },
+          "emergencyStopped": {
+            "type": "boolean",
+            "description": "Arrêt d'urgence enclenché."
+          },
+          "batteryVoltage": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Volts. Nul si non mesuré."
+          },
+          "cpuTemperatureCelsius": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Degrés Celsius. Nul si non mesuré."
+          }
+        }
+      },
+      "PostureRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "posture",
+          "speed"
+        ],
+        "properties": {
+          "posture": {
+            "type": "string",
+            "enum": [
+              "sitting",
+              "standing"
+            ],
+            "description": "Posture cible (assis ou debout)."
+          },
+          "speed": {
+            "$ref": "#/components/schemas/Speed"
+          }
+        }
+      },
+      "MovementRequest": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/WalkRequest"
+          },
+          {
+            "$ref": "#/components/schemas/TurnRequest"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "type",
+          "mapping": {
+            "walk": "#/components/schemas/WalkRequest",
+            "turn": "#/components/schemas/TurnRequest"
+          }
+        }
+      },
+      "WalkRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "direction",
+          "steps",
+          "speed"
+        ],
+        "properties": {
+          "type": {
+            "const": "walk"
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "forward",
+              "backward"
+            ],
+            "description": "Marche en avant ou en arrière."
+          },
+          "steps": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Nombre de pas, au moins 1."
+          },
+          "speed": {
+            "$ref": "#/components/schemas/Speed"
+          }
+        }
+      },
+      "TurnRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "direction",
+          "steps",
+          "speed"
+        ],
+        "properties": {
+          "type": {
+            "const": "turn"
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "left",
+              "right"
+            ],
+            "description": "Rotation à gauche ou à droite."
+          },
+          "steps": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Nombre de pas, au moins 1."
+          },
+          "speed": {
+            "$ref": "#/components/schemas/Speed"
+          }
+        }
+      },
+      "Movement": {
+        "type": "object",
+        "required": [
+          "id",
+          "type",
+          "direction",
+          "steps",
+          "speed",
+          "requestedAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Identifiant stable du mouvement."
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "walk",
+              "turn"
+            ]
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "forward",
+              "backward",
+              "left",
+              "right"
+            ]
+          },
+          "steps": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "speed": {
+            "$ref": "#/components/schemas/Speed"
+          },
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Date de l'ordre, ISO 8601 avec fuseau horaire."
+          }
+        }
+      },
+      "EmergencyStopRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "active"
+        ],
+        "properties": {
+          "active": {
+            "type": "boolean",
+            "description": "`true` enclenche l'arrêt d'urgence, `false` le relâche."
+          }
+        }
+      },
+      "Problem": {
+        "type": "object",
+        "description": "Détail de problème (RFC 9457). Le client décide avec `type`, jamais avec `detail`.\n",
+        "required": [
+          "type",
+          "title",
+          "status"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri-reference",
+            "description": "Identifiant stable du genre de problème, de la forme `urn:peewee:problem:<slug>`."
+          },
+          "title": {
+            "type": "string",
+            "description": "Résumé court, identique pour toutes les occurrences d'un type."
+          },
+          "status": {
+            "type": "integer",
+            "description": "Code HTTP, identique à celui de la réponse."
+          },
+          "detail": {
+            "type": "string",
+            "description": "Explication de cette occurrence. Ni pile d'appels, ni secret."
+          },
+          "instance": {
+            "type": "string",
+            "format": "uri-reference",
+            "description": "Facultatif. Identifie cette occurrence."
+          }
+        }
+      },
+      "ValidationProblem": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Problem"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "errors": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "pointer",
+                    "detail"
+                  ],
+                  "properties": {
+                    "pointer": {
+                      "type": "string",
+                      "description": "JSON Pointer (RFC 6901) vers le champ fautif, par exemple #/speed"
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Explication de l'erreur sur ce champ."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "responses": {
+      "BadRequest": {
+        "description": "Requête illisible (JSON mal formé).",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "example": {
+              "type": "urn:peewee:problem:malformed-request",
+              "title": "Requête mal formée",
+              "status": 400
+            }
+          }
+        }
+      },
+      "Unauthorized": {
+        "description": "Jeton absent ou invalide.",
+        "headers": {
+          "WWW-Authenticate": {
+            "description": "Schéma d'authentification attendu.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "Bearer"
+          }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "example": {
+              "type": "urn:peewee:problem:unauthorized",
+              "title": "Non authentifié",
+              "status": 401,
+              "detail": "jeton absent ou invalide"
+            }
+          }
+        }
+      },
+      "NotAcceptable": {
+        "description": "Format demandé indisponible (seul le JSON est servi).",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "UnsupportedMediaType": {
+        "description": "Content-Type autre que application/json.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "example": {
+              "type": "urn:peewee:problem:unsupported-media-type",
+              "title": "Format envoyé non pris en charge",
+              "status": 415
+            }
+          }
+        }
+      },
+      "EmergencyStopActive": {
+        "description": "Requête valide, mais l'arrêt d'urgence est enclenché.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "example": {
+              "type": "urn:peewee:problem:emergency-stop-active",
+              "title": "Arrêt d'urgence enclenché",
+              "status": 409,
+              "detail": "l'arrêt d'urgence est enclenché"
+            }
+          }
+        }
+      },
+      "Unprocessable": {
+        "description": "Requête lisible, mais valeurs invalides : vitesse hors de 20 à 70\n(`speed-out-of-range`), nombre de pas inférieur à 1, valeur d'énumération inconnue\n(`validation-failed`).\n",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/ValidationProblem"
+            },
+            "examples": {
+              "speed": {
+                "summary": "Vitesse hors plage",
+                "value": {
+                  "type": "urn:peewee:problem:speed-out-of-range",
+                  "title": "Vitesse hors plage",
+                  "status": 422,
+                  "detail": "la vitesse doit être comprise entre 20 et 70"
+                }
+              },
+              "validation": {
+                "summary": "Valeurs invalides",
+                "value": {
+                  "type": "urn:peewee:problem:validation-failed",
+                  "title": "Valeurs invalides",
+                  "status": 422,
+                  "errors": [
+                    {
+                      "pointer": "#/steps",
+                      "detail": "doit valoir au moins 1"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "InternalError": {
+        "description": "Erreur inattendue. Corps sobre : la pile d'appels reste dans le journal du serveur.\n",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "example": {
+              "type": "about:blank",
+              "title": "Internal Server Error",
+              "status": 500
+            }
+          }
+        }
+      }
+    }
+  }
+},
+      dom_id: "#swagger-ui",
+      supportedSubmitMethods: []
+    });
+  </script>
+</body>
+</html>
