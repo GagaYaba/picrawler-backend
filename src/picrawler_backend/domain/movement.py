@@ -1,5 +1,7 @@
 """A movement order accepted by the robot (walk or turn)."""
 
+import uuid
+from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
@@ -22,3 +24,16 @@ class Movement:
     steps: int
     speed: int
     requested_at: datetime
+
+
+def new_movement_id() -> str:
+    """Identifier of a movement: stable, unique across restarts."""
+    return f"mv-{uuid.uuid4().hex[:12]}"
+
+
+class MovementLog(ABC):
+    """History of the accepted movement orders. It also serves as the audit log."""
+
+    @abstractmethod
+    def record(self, movement: Movement) -> None:
+        """Record an accepted movement, once."""

@@ -5,12 +5,18 @@ import yaml
 from fastapi.testclient import TestClient
 from jsonschema import Draft202012Validator
 
-from picrawler_backend.adapters import SimulatedRobot
+from picrawler_backend.adapters import JsonLinesMovementLog, SimulatedRobot
 from picrawler_backend.api import create_app
 
 TOKEN = "t" * 32
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
 CONTRACT = Path(__file__).parents[2] / "docs" / "web-services" / "openapi.yaml"
+
+
+@pytest.fixture(autouse=True)
+def default_movement_log(monkeypatch, tmp_path):
+    """Tests that do not pass a log still write outside the repository."""
+    monkeypatch.setenv("MOVEMENT_LOG_PATH", str(tmp_path / "default" / "movements.jsonl"))
 
 
 @pytest.fixture
@@ -19,8 +25,18 @@ def simulator() -> SimulatedRobot:
 
 
 @pytest.fixture
-def client(simulator) -> TestClient:
-    return TestClient(create_app(robot=simulator, api_token=TOKEN))
+def movement_log_path(tmp_path) -> Path:
+    return tmp_path / "movements.jsonl"
+
+
+@pytest.fixture
+def client(simulator, movement_log_path) -> TestClient:
+    app = create_app(
+        robot=simulator,
+        api_token=TOKEN,
+        movement_log=JsonLinesMovementLog(movement_log_path),
+    )
+    return TestClient(app)
 
 
 @pytest.fixture(scope="session")

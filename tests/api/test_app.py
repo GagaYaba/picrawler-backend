@@ -117,3 +117,9 @@ def test_api_refuses_an_unknown_robot_mode(monkeypatch):
     monkeypatch.setenv("ROBOT_MODE", "unknown")
     with pytest.raises(RuntimeError, match="unsupported ROBOT_MODE"):
         create_app(api_token=TOKEN)
+
+
+def test_api_refuses_to_start_without_movement_log_path(monkeypatch):
+    monkeypatch.delenv("MOVEMENT_LOG_PATH", raising=False)
+    with pytest.raises(RuntimeError, match="MOVEMENT_LOG_PATH must be set"):
+        create_app(robot=SimulatedRobot(), api_token=TOKEN)

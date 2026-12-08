@@ -8,7 +8,6 @@ import asyncio
 import contextlib
 import os
 import secrets
-import uuid
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 from typing import Annotated
@@ -17,7 +16,7 @@ from fastapi import APIRouter, Depends, FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from picrawler_backend.adapters import SimulatedRobot
+from picrawler_backend.adapters import JsonLinesMovementLog, SimulatedRobot
 from picrawler_backend.api.problems import ApiProblem, install_error_handlers
 from picrawler_backend.api.schemas import (
     EmergencyStopRequest,
@@ -32,10 +31,12 @@ from picrawler_backend.domain import (
     ConnectionWatchdog,
     Direction,
     Movement,
+    MovementLog,
     MovementType,
     RobotPort,
     SafeRobot,
     TurnDirection,
+    new_movement_id,
 )
 
 MIN_TOKEN_LENGTH = 32
@@ -58,6 +59,14 @@ def robot_from_environment() -> RobotPort:
     raise RuntimeError(f"unsupported ROBOT_MODE: {mode!r}")
 
 
+def movement_log_from_environment() -> MovementLog:
+    """Build the movement log at MOVEMENT_LOG_PATH. No default: the audit log is never skipped."""
+    path = os.environ.get("MOVEMENT_LOG_PATH", "")
+    if not path:
+        raise RuntimeError("MOVEMENT_LOG_PATH must be set")
+    return JsonLinesMovementLog(path)
+
+
 def cors_origins_from_environment() -> list[str]:
     """Origins allowed to call the API from a browser (CORS_ORIGINS, comma separated).
 
@@ -73,12 +82,14 @@ def create_app(
     heartbeat_timeout_s: float | None = None,
     watchdog_period_s: float = MIN_INTERVAL_S,
     cors_origins: list[str] | None = None,
+    movement_log: MovementLog | None = None,
 ) -> FastAPI:
     """Create the API. Refuses to start without a strong enough operator token."""
     token = api_token if api_token is not None else os.environ.get("API_TOKEN", "")
     if len(token) < MIN_TOKEN_LENGTH:
         raise RuntimeError(f"API_TOKEN must be set and at least {MIN_TOKEN_LENGTH} characters")
 
+    history = movement_log if movement_log is not None else movement_log_from_environment()
     safe_robot = SafeRobot(robot if robot is not None else robot_from_environment())
     timeout = (
         heartbeat_timeout_s
@@ -168,13 +179,15 @@ def create_app(
             await safe_robot.turn(TurnDirection(request.direction), request.steps, request.speed)
             kind = MovementType.TURN
         movement = Movement(
-            id=f"mv-{uuid.uuid4().hex[:12]}",
+            id=new_movement_id(),
             type=kind,
             direction=request.direction,
             steps=request.steps,
             speed=request.speed,
             requested_at=requested_at,
         )
+        # Recorded once, after the movement succeeded: a refused order is not in the history.
+        history.record(movement)
         return MovementResponse.from_domain(movement)
 
     @v1.put("/emergency-stop", status_code=204, dependencies=with_body)
