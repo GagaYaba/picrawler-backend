@@ -1,0 +1,717 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>PeeWee control API v1 (draft)</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" href="https://unpkg.com/swagger-ui-dist@5.17.14/swagger-ui.css">
+  <!-- Generated from openapi.yaml, which is the source of truth. Regenerate after any change. -->
+</head>
+<body>
+  <div id="swagger-ui"></div>
+  <script src="https://unpkg.com/swagger-ui-dist@5.17.14/swagger-ui-bundle.js"></script>
+  <script>
+    window.ui = SwaggerUIBundle({
+      spec: {
+  "openapi": "3.1.0",
+  "info": {
+    "title": "PeeWee control API",
+    "version": "1.0.0-draft",
+    "summary": "Contract of the PeeWee control API, version 1 (draft for review).",
+    "description": "Draft contract for the review of 10 December 2026. It follows decision D-30\n(docs/decisions.md in picrawler-control, status \"Proposed\"): Richardson level 2,\n`/v1` prefix, plural nouns in English, errors as `application/problem+json`\n(RFC 9457).\n\nNo route of the code changes before this contract is reviewed. The current routes\nand their target routes are listed in `x-current-route` on each operation.\n\nSafety rules that do not change (enforced by `SafeRobot`, not by this contract):\nspeed 20 to 70, at least 0.25 s between two actions, one command at a time,\nemergency stop never waits, sitting posture when the heartbeat is lost.\n\nOpen points are marked `[TO DECIDE]` (project marker `[À DÉCIDER]`). Nothing marked\nso is decided by D-30.\n"
+  },
+  "servers": [
+    {
+      "url": "http://{host}:{port}/v1",
+      "description": "Local network only (D-17). [TO DECIDE] final host and port.",
+      "variables": {
+        "host": {
+          "default": "localhost"
+        },
+        "port": {
+          "default": "8000"
+        }
+      }
+    }
+  ],
+  "security": [
+    {
+      "operatorToken": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "telemetry"
+    },
+    {
+      "name": "posture"
+    },
+    {
+      "name": "movements"
+    },
+    {
+      "name": "emergency-stop"
+    },
+    {
+      "name": "heartbeat"
+    }
+  ],
+  "paths": {
+    "/telemetry": {
+      "get": {
+        "tags": [
+          "telemetry"
+        ],
+        "operationId": "getTelemetry",
+        "summary": "Read the robot state",
+        "description": "Safe and idempotent. A value the robot cannot measure is `null` (never a\nsimulated value).\n",
+        "x-current-route": "GET /telemetry",
+        "responses": {
+          "200": {
+            "description": "Current state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Telemetry"
+                },
+                "example": {
+                  "posture": "sitting",
+                  "connected": true,
+                  "emergencyStopped": false,
+                  "batteryVoltage": null,
+                  "cpuTemperatureCelsius": null
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "406": {
+            "$ref": "#/components/responses/NotAcceptable"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/posture": {
+      "put": {
+        "tags": [
+          "posture"
+        ],
+        "operationId": "setPosture",
+        "summary": "Set the posture of the robot",
+        "description": "Replaces the target posture. Idempotent: sending \"standing\" twice leaves the robot\nstanding. Replaces `POST /commands/stand` and `POST /commands/sit`.\nThe response comes after the posture is reached (the current code awaits it).\n[TO DECIDE] the status on success: 204 without body (as today) or 200 with the\nresulting telemetry.\n",
+        "x-current-route": "POST /commands/stand, POST /commands/sit",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PostureRequest"
+              },
+              "example": {
+                "posture": "standing",
+                "speed": 40
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Posture reached."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "409": {
+            "$ref": "#/components/responses/EmergencyStopActive"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/movements": {
+      "post": {
+        "tags": [
+          "movements"
+        ],
+        "operationId": "createMovement",
+        "summary": "Order a movement (walk or turn)",
+        "description": "Creates a movement. Not idempotent: a retry orders a second movement. The request\nis recorded once in the movement history, which is also the audit journal (D-30).\nCommands are run one at a time; a second request waits for the first\n(current behaviour of `SafeRobot`, unchanged). The response comes after the\nmovement ends. A movement only happens on explicit order of an authenticated\nuser (D-29).\n\n[TO DECIDE] success response: 201 with the recorded movement in the body (written\nbelow), or 204 without body as today. 201 normally carries a `Location`, but no\n`GET /v1/movements/{id}` is planned by D-30, so no `Location` is defined.\n[TO DECIDE] what the history records (accepted orders only, or also refused ones\nand posture or emergency-stop changes) and whether it is readable through the API.\n",
+        "x-current-route": "POST /commands/walk, POST /commands/turn",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MovementRequest"
+              },
+              "examples": {
+                "walk": {
+                  "value": {
+                    "type": "walk",
+                    "direction": "forward",
+                    "steps": 3,
+                    "speed": 40
+                  }
+                },
+                "turn": {
+                  "value": {
+                    "type": "turn",
+                    "direction": "left",
+                    "steps": 2,
+                    "speed": 40
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Movement done and recorded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Movement"
+                },
+                "example": {
+                  "id": "[TO DECIDE] identifier format",
+                  "type": "walk",
+                  "direction": "forward",
+                  "steps": 3,
+                  "speed": 40,
+                  "requestedAt": "2026-12-10T09:30:00+01:00"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "409": {
+            "$ref": "#/components/responses/EmergencyStopActive"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/emergency-stop": {
+      "put": {
+        "tags": [
+          "emergency-stop"
+        ],
+        "operationId": "setEmergencyStop",
+        "summary": "Engage or release the emergency stop",
+        "description": "The emergency stop is a state: `active: true` engages it, `active: false` releases\nit. Idempotent: engaging twice, or releasing when not engaged, has no further\neffect. Engaging never waits for another command and is never refused.\nReplaces `POST /emergency-stop` and `POST /emergency-stop/reset`.\n\n[TO DECIDE] name of the release resource: this contract uses one resource with\n`active: false`; the alternative is a separate resource (for example\n`/v1/emergency-stop/release`), which breaks the \"one resource, one state\" rule.\n[TO DECIDE] release when not engaged: 204 (written here, idempotent) or 409.\n",
+        "x-current-route": "POST /emergency-stop, POST /emergency-stop/reset",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmergencyStopRequest"
+              },
+              "examples": {
+                "engage": {
+                  "value": {
+                    "active": true
+                  }
+                },
+                "release": {
+                  "value": {
+                    "active": false
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "State applied."
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/heartbeat": {
+      "put": {
+        "tags": [
+          "heartbeat"
+        ],
+        "operationId": "putHeartbeat",
+        "summary": "Signal that the operator interface is connected",
+        "description": "Records a heartbeat and re-arms the watchdog. Idempotent. Without a heartbeat for\nlonger than the timeout, the robot goes to the sitting posture (unchanged;\n2 s is a hypothesis to confirm, see `DEFAULT_HEARTBEAT_TIMEOUT_S`, and the\n0.5 s sending rate is also a hypothesis).\n[TO DECIDE] a PUT without body (as written here) or a body such as\n`{ \"sentAt\": ... }`.\n",
+        "x-current-route": "POST /heartbeat",
+        "responses": {
+          "204": {
+            "description": "Heartbeat recorded."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "operatorToken": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Operator token, as today (`Authorization: Bearer <token>`). Authentication is\nnot changed by this contract. [TO DECIDE] `GET /health` (no token today) is not in\nD-30: keep it as `/health`, move it to `/v1/health`, or drop it.\n"
+      }
+    },
+    "schemas": {
+      "Posture": {
+        "type": "string",
+        "enum": [
+          "sitting",
+          "standing",
+          "moving"
+        ],
+        "description": "`moving` is reported by the telemetry only; it cannot be requested."
+      },
+      "Speed": {
+        "type": "integer",
+        "minimum": 20,
+        "maximum": 70,
+        "description": "Cautious speed range of `SafeRobot`. Out of range: 422 `speed-out-of-range`\n(the check stays in `SafeRobot`; the schema only documents it).\n"
+      },
+      "Telemetry": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "posture",
+          "connected",
+          "emergencyStopped",
+          "batteryVoltage",
+          "cpuTemperatureCelsius"
+        ],
+        "properties": {
+          "posture": {
+            "$ref": "#/components/schemas/Posture"
+          },
+          "connected": {
+            "type": "boolean"
+          },
+          "emergencyStopped": {
+            "type": "boolean"
+          },
+          "batteryVoltage": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Volts. Null when not measured. Alert thresholds are [TO MEASURE] (D-19)."
+          },
+          "cpuTemperatureCelsius": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Degrees Celsius. Null when not measured."
+          }
+        }
+      },
+      "PostureRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "posture",
+          "speed"
+        ],
+        "properties": {
+          "posture": {
+            "type": "string",
+            "enum": [
+              "sitting",
+              "standing"
+            ]
+          },
+          "speed": {
+            "$ref": "#/components/schemas/Speed"
+          }
+        }
+      },
+      "MovementRequest": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/WalkRequest"
+          },
+          {
+            "$ref": "#/components/schemas/TurnRequest"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "type",
+          "mapping": {
+            "walk": "#/components/schemas/WalkRequest",
+            "turn": "#/components/schemas/TurnRequest"
+          }
+        }
+      },
+      "WalkRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "direction",
+          "steps",
+          "speed"
+        ],
+        "properties": {
+          "type": {
+            "const": "walk"
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "forward",
+              "backward"
+            ]
+          },
+          "steps": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "[TO DECIDE] maximum number of steps (none in the code today)."
+          },
+          "speed": {
+            "$ref": "#/components/schemas/Speed"
+          }
+        }
+      },
+      "TurnRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "direction",
+          "steps",
+          "speed"
+        ],
+        "properties": {
+          "type": {
+            "const": "turn"
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "left",
+              "right"
+            ]
+          },
+          "steps": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "[TO DECIDE] maximum number of steps (none in the code today)."
+          },
+          "speed": {
+            "$ref": "#/components/schemas/Speed"
+          }
+        }
+      },
+      "Movement": {
+        "type": "object",
+        "required": [
+          "id",
+          "type",
+          "direction",
+          "steps",
+          "speed",
+          "requestedAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "[TO DECIDE] identifier format; stable, reveals nothing."
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "walk",
+              "turn"
+            ]
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "forward",
+              "backward",
+              "left",
+              "right"
+            ]
+          },
+          "steps": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "speed": {
+            "$ref": "#/components/schemas/Speed"
+          },
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "ISO 8601 with time zone."
+          }
+        }
+      },
+      "EmergencyStopRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "active"
+        ],
+        "properties": {
+          "active": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Problem": {
+        "type": "object",
+        "description": "Problem details (RFC 9457). The client decides with `type`, never with `detail`.",
+        "required": [
+          "type",
+          "title",
+          "status"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri-reference",
+            "description": "Stable identifier of the kind of problem. [TO DECIDE] base of the identifiers:\n`urn:peewee:problem:<slug>` is used here (no invented domain).\n"
+          },
+          "title": {
+            "type": "string",
+            "description": "Same for every occurrence of a type."
+          },
+          "status": {
+            "type": "integer",
+            "description": "Same as the HTTP status."
+          },
+          "detail": {
+            "type": "string",
+            "description": "Explanation of this occurrence. No stack trace",
+            "no secret.": null
+          },
+          "instance": {
+            "type": "string",
+            "format": "uri-reference",
+            "description": "Optional. [TO DECIDE] used or not."
+          }
+        }
+      },
+      "ValidationProblem": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Problem"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "errors": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "pointer",
+                    "detail"
+                  ],
+                  "properties": {
+                    "pointer": {
+                      "type": "string",
+                      "description": "JSON Pointer (RFC 6901) to the faulty field, e.g. #/speed"
+                    },
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "responses": {
+      "BadRequest": {
+        "description": "Unreadable request (malformed JSON).",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "example": {
+              "type": "urn:peewee:problem:malformed-request",
+              "title": "Malformed request",
+              "status": 400
+            }
+          }
+        }
+      },
+      "Unauthorized": {
+        "description": "Token missing or invalid.",
+        "headers": {
+          "WWW-Authenticate": {
+            "schema": {
+              "type": "string"
+            },
+            "example": "Bearer"
+          }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "example": {
+              "type": "urn:peewee:problem:unauthorized",
+              "title": "Unauthorized",
+              "status": 401,
+              "detail": "invalid or missing token"
+            }
+          }
+        }
+      },
+      "NotAcceptable": {
+        "description": "Requested format not available (only JSON is served).",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "UnsupportedMediaType": {
+        "description": "Content-Type other than application/json.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "example": {
+              "type": "urn:peewee:problem:unsupported-media-type",
+              "title": "Unsupported media type",
+              "status": 415
+            }
+          }
+        }
+      },
+      "EmergencyStopActive": {
+        "description": "Valid request, but the emergency stop is active.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "example": {
+              "type": "urn:peewee:problem:emergency-stop-active",
+              "title": "Emergency stop active",
+              "status": 409,
+              "detail": "emergency stop is active"
+            }
+          }
+        }
+      },
+      "Unprocessable": {
+        "description": "Readable request with invalid values: speed outside 20 to 70\n(`speed-out-of-range`), steps below 1, unknown enumeration value\n(`validation-failed`).\n",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/ValidationProblem"
+            },
+            "examples": {
+              "speed": {
+                "value": {
+                  "type": "urn:peewee:problem:speed-out-of-range",
+                  "title": "Speed out of range",
+                  "status": 422,
+                  "detail": "speed must be between 20 and 70"
+                }
+              },
+              "validation": {
+                "value": {
+                  "type": "urn:peewee:problem:validation-failed",
+                  "title": "Invalid values",
+                  "status": 422,
+                  "errors": [
+                    {
+                      "pointer": "#/steps",
+                      "detail": "must be at least 1"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "InternalError": {
+        "description": "Unexpected error. Sober body: the stack stays in the server log.\n[TO DECIDE] 503 when the robot is unreachable (not defined by the code today).\n",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "example": {
+              "type": "about:blank",
+              "title": "Internal Server Error",
+              "status": 500
+            }
+          }
+        }
+      }
+    }
+  }
+},
+      dom_id: "#swagger-ui",
+      supportedSubmitMethods: []
+    });
+  </script>
+</body>
+</html>
