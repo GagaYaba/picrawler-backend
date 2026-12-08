@@ -1,26 +1,26 @@
 openapi: 3.1.0
 info:
-  title: PeeWee control API
+  title: API de contrôle de PeeWee
   version: 1.0.0-draft
-  summary: Contract of the PeeWee control API, version 1 (draft for review).
+  summary: Contrat de l'API de contrôle de PeeWee, version 1 (brouillon pour la revue).
   description: |
-    Draft contract for the review of 10 December 2026. It follows decision D-30
-    (docs/decisions.md in picrawler-control, status "Proposed"): Richardson level 2,
-    `/v1` prefix, plural nouns in English, errors as `application/problem+json`
-    (RFC 9457).
+    Brouillon du contrat pour la revue du 10 décembre 2026. Il suit la décision D-30
+    (`docs/decisions.md` dans picrawler-control, statut « Proposée ») : niveau 2 du modèle
+    de Richardson, préfixe `/v1`, chemins en noms au pluriel et en anglais, erreurs en
+    `application/problem+json` (RFC 9457).
 
-    No route of the code changes before this contract is reviewed. The current routes
-    and their target routes are listed in `x-current-route` on each operation.
+    Aucune route du code ne change avant la relecture de ce contrat. La route actuelle et
+    la route cible de chaque opération figurent dans `x-current-route`.
 
-    Safety rules that do not change (enforced by `SafeRobot`, not by this contract):
-    speed 20 to 70, at least 0.25 s between two actions, one command at a time,
-    emergency stop never waits, sitting posture when the heartbeat is lost.
+    Règles de sécurité inchangées (appliquées par `SafeRobot`, pas par ce contrat) :
+    vitesse de 20 à 70, au moins 0,25 s entre deux actions, une commande à la fois,
+    arrêt d'urgence jamais mis en attente, posture assise à la perte de la liaison.
 
-    Open points are marked `[TO DECIDE]` (project marker `[À DÉCIDER]`). Nothing marked
-    so is decided by D-30.
+    Les points ouverts sont marqués `[À DÉCIDER]`. Aucun point ainsi marqué n'est tranché
+    par D-30.
 servers:
   - url: http://{host}:{port}/v1
-    description: "Local network only (D-17). [TO DECIDE] final host and port."
+    description: "Réseau local uniquement (D-17). [À DÉCIDER] hôte et port définitifs."
     variables:
       host:
         default: localhost
@@ -30,24 +30,29 @@ security:
   - operatorToken: []
 tags:
   - name: telemetry
+    description: Lecture de l'état du robot.
   - name: posture
+    description: Posture sur place (assis, debout).
   - name: movements
+    description: Déplacements (marche, rotation).
   - name: emergency-stop
+    description: Arrêt d'urgence.
   - name: heartbeat
+    description: Pulsation de l'interface de l'opérateur.
 
 paths:
   /telemetry:
     get:
       tags: [telemetry]
       operationId: getTelemetry
-      summary: Read the robot state
+      summary: Lire l'état du robot
       description: |
-        Safe and idempotent. A value the robot cannot measure is `null` (never a
-        simulated value).
+        Lecture sans effet de bord, idempotente. Une valeur que le robot ne sait pas mesurer
+        vaut `null` (jamais une valeur simulée).
       x-current-route: GET /telemetry
       responses:
         "200":
-          description: Current state.
+          description: État actuel.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Telemetry" }
@@ -65,13 +70,13 @@ paths:
     put:
       tags: [posture]
       operationId: setPosture
-      summary: Set the posture of the robot
+      summary: Fixer la posture du robot
       description: |
-        Replaces the target posture. Idempotent: sending "standing" twice leaves the robot
-        standing. Replaces `POST /commands/stand` and `POST /commands/sit`.
-        The response comes after the posture is reached (the current code awaits it).
-        [TO DECIDE] the status on success: 204 without body (as today) or 200 with the
-        resulting telemetry.
+        Remplace la posture cible. Idempotent : envoyer « standing » deux fois laisse le robot
+        debout. Remplace `POST /commands/stand` et `POST /commands/sit`.
+        La réponse arrive une fois la posture atteinte (le code actuel attend la fin).
+        [À DÉCIDER] le statut de succès : 204 sans corps (comme aujourd'hui) ou 200 avec la
+        télémétrie obtenue.
       x-current-route: POST /commands/stand, POST /commands/sit
       requestBody:
         required: true
@@ -81,7 +86,7 @@ paths:
             example: { posture: standing, speed: 40 }
       responses:
         "204":
-          description: Posture reached.
+          description: Posture atteinte.
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "409": { $ref: "#/components/responses/EmergencyStopActive" }
@@ -93,20 +98,22 @@ paths:
     post:
       tags: [movements]
       operationId: createMovement
-      summary: Order a movement (walk or turn)
+      summary: Ordonner un déplacement (marche ou rotation)
       description: |
-        Creates a movement. Not idempotent: a retry orders a second movement. The request
-        is recorded once in the movement history, which is also the audit journal (D-30).
-        Commands are run one at a time; a second request waits for the first
-        (current behaviour of `SafeRobot`, unchanged). The response comes after the
-        movement ends. A movement only happens on explicit order of an authenticated
-        user (D-29).
+        Crée un déplacement. Non idempotent : un nouvel essai ordonne un second déplacement.
+        L'ordre est inscrit une seule fois dans l'historique des mouvements, qui sert aussi
+        de journal d'audit (D-30). Les commandes s'exécutent une à la fois ; une seconde
+        demande attend la fin de la première (comportement actuel de `SafeRobot`, inchangé).
+        La réponse arrive à la fin du déplacement. Un déplacement n'a lieu que sur ordre
+        explicite d'un utilisateur authentifié (D-29).
 
-        [TO DECIDE] success response: 201 with the recorded movement in the body (written
-        below), or 204 without body as today. 201 normally carries a `Location`, but no
-        `GET /v1/movements/{id}` is planned by D-30, so no `Location` is defined.
-        [TO DECIDE] what the history records (accepted orders only, or also refused ones
-        and posture or emergency-stop changes) and whether it is readable through the API.
+        [À DÉCIDER] la réponse de succès : 201 avec le mouvement enregistré dans le corps
+        (rédigé ci-dessous) ou 204 sans corps comme aujourd'hui. Un 201 porte normalement un
+        `Location`, mais D-30 ne prévoit pas de `GET /v1/movements/{id}` : aucun `Location`
+        n'est défini.
+        [À DÉCIDER] ce que l'historique enregistre (ordres acceptés seulement, ou aussi les
+        ordres refusés, les changements de posture et d'arrêt d'urgence) et s'il est lisible
+        par l'API.
       x-current-route: POST /commands/walk, POST /commands/turn
       requestBody:
         required: true
@@ -115,17 +122,19 @@ paths:
             schema: { $ref: "#/components/schemas/MovementRequest" }
             examples:
               walk:
+                summary: Marcher en avant
                 value: { type: walk, direction: forward, steps: 3, speed: 40 }
               turn:
+                summary: Tourner à gauche
                 value: { type: turn, direction: left, steps: 2, speed: 40 }
       responses:
         "201":
-          description: Movement done and recorded.
+          description: Déplacement effectué et enregistré.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Movement" }
               example:
-                id: "[TO DECIDE] identifier format"
+                id: "[À DÉCIDER] format de l'identifiant"
                 type: walk
                 direction: forward
                 steps: 3
@@ -142,17 +151,18 @@ paths:
     put:
       tags: [emergency-stop]
       operationId: setEmergencyStop
-      summary: Engage or release the emergency stop
+      summary: Enclencher ou relâcher l'arrêt d'urgence
       description: |
-        The emergency stop is a state: `active: true` engages it, `active: false` releases
-        it. Idempotent: engaging twice, or releasing when not engaged, has no further
-        effect. Engaging never waits for another command and is never refused.
-        Replaces `POST /emergency-stop` and `POST /emergency-stop/reset`.
+        L'arrêt d'urgence est un état : `active: true` l'enclenche, `active: false` le
+        relâche. Idempotent : l'enclencher deux fois, ou le relâcher quand il n'est pas
+        enclenché, n'a pas d'autre effet. L'enclencher n'attend jamais une autre commande et
+        n'est jamais refusé. Remplace `POST /emergency-stop` et `POST /emergency-stop/reset`.
 
-        [TO DECIDE] name of the release resource: this contract uses one resource with
-        `active: false`; the alternative is a separate resource (for example
-        `/v1/emergency-stop/release`), which breaks the "one resource, one state" rule.
-        [TO DECIDE] release when not engaged: 204 (written here, idempotent) or 409.
+        [À DÉCIDER] le nom de la ressource de réarmement : ce contrat utilise une seule
+        ressource avec `active: false` ; l'autre option est une ressource séparée (par
+        exemple `/v1/emergency-stop/release`), qui rompt la règle « une ressource, un état ».
+        [À DÉCIDER] relâcher alors qu'il n'est pas enclenché : 204 (rédigé ici, idempotent)
+        ou 409.
       x-current-route: POST /emergency-stop, POST /emergency-stop/reset
       requestBody:
         required: true
@@ -160,11 +170,15 @@ paths:
           application/json:
             schema: { $ref: "#/components/schemas/EmergencyStopRequest" }
             examples:
-              engage: { value: { active: true } }
-              release: { value: { active: false } }
+              engage:
+                summary: Enclencher
+                value: { active: true }
+              release:
+                summary: Relâcher
+                value: { active: false }
       responses:
         "204":
-          description: State applied.
+          description: État appliqué.
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "415": { $ref: "#/components/responses/UnsupportedMediaType" }
@@ -175,18 +189,18 @@ paths:
     put:
       tags: [heartbeat]
       operationId: putHeartbeat
-      summary: Signal that the operator interface is connected
+      summary: Signaler que l'interface de l'opérateur est connectée
       description: |
-        Records a heartbeat and re-arms the watchdog. Idempotent. Without a heartbeat for
-        longer than the timeout, the robot goes to the sitting posture (unchanged;
-        2 s is a hypothesis to confirm, see `DEFAULT_HEARTBEAT_TIMEOUT_S`, and the
-        0.5 s sending rate is also a hypothesis).
-        [TO DECIDE] a PUT without body (as written here) or a body such as
+        Enregistre une pulsation et réarme le chien de garde. Idempotent. Sans pulsation
+        pendant plus que le délai, le robot passe en posture assise (inchangé ; 2 s est une
+        hypothèse à confirmer, voir `DEFAULT_HEARTBEAT_TIMEOUT_S`, et la cadence d'envoi de
+        0,5 s est aussi une hypothèse).
+        [À DÉCIDER] un PUT sans corps (rédigé ici) ou avec un corps du type
         `{ "sentAt": ... }`.
       x-current-route: POST /heartbeat
       responses:
         "204":
-          description: Heartbeat recorded.
+          description: Pulsation enregistrée.
         "401": { $ref: "#/components/responses/Unauthorized" }
         "500": { $ref: "#/components/responses/InternalError" }
 
@@ -196,36 +210,41 @@ components:
       type: http
       scheme: bearer
       description: |
-        Operator token, as today (`Authorization: Bearer <token>`). Authentication is
-        not changed by this contract. [TO DECIDE] `GET /health` (no token today) is not in
-        D-30: keep it as `/health`, move it to `/v1/health`, or drop it.
+        Jeton de l'opérateur, comme aujourd'hui (`Authorization: Bearer <jeton>`). Ce contrat
+        ne change pas l'authentification. [À DÉCIDER] `GET /health` (sans jeton aujourd'hui)
+        ne figure pas dans D-30 : le garder en `/health`, le déplacer en `/v1/health` ou le
+        retirer.
 
   schemas:
     Posture:
       type: string
       enum: [sitting, standing, moving]
-      description: "`moving` is reported by the telemetry only; it cannot be requested."
+      description: "`moving` n'est donné que par la télémétrie ; il ne peut pas être demandé."
     Speed:
       type: integer
       minimum: 20
       maximum: 70
       description: |
-        Cautious speed range of `SafeRobot`. Out of range: 422 `speed-out-of-range`
-        (the check stays in `SafeRobot`; the schema only documents it).
+        Plage de vitesse prudente de `SafeRobot`. Hors plage : 422 `speed-out-of-range`
+        (le contrôle reste dans `SafeRobot` ; le schéma ne fait que le documenter).
     Telemetry:
       type: object
       additionalProperties: false
       required: [posture, connected, emergencyStopped, batteryVoltage, cpuTemperatureCelsius]
       properties:
         posture: { $ref: "#/components/schemas/Posture" }
-        connected: { type: boolean }
-        emergencyStopped: { type: boolean }
+        connected:
+          type: boolean
+          description: Liaison avec l'opérateur active.
+        emergencyStopped:
+          type: boolean
+          description: Arrêt d'urgence enclenché.
         batteryVoltage:
           type: [number, "null"]
-          description: Volts. Null when not measured. Alert thresholds are [TO MEASURE] (D-19).
+          description: Volts. Nul si non mesuré. Seuils d'alerte [À MESURER] (D-19).
         cpuTemperatureCelsius:
           type: [number, "null"]
-          description: Degrees Celsius. Null when not measured.
+          description: Degrés Celsius. Nul si non mesuré.
     PostureRequest:
       type: object
       additionalProperties: false
@@ -234,6 +253,7 @@ components:
         posture:
           type: string
           enum: [sitting, standing]
+          description: Posture cible (assis ou debout).
         speed: { $ref: "#/components/schemas/Speed" }
     MovementRequest:
       oneOf:
@@ -250,8 +270,14 @@ components:
       required: [type, direction, steps, speed]
       properties:
         type: { const: walk }
-        direction: { type: string, enum: [forward, backward] }
-        steps: { type: integer, minimum: 1, description: "[TO DECIDE] maximum number of steps (none in the code today)." }
+        direction:
+          type: string
+          enum: [forward, backward]
+          description: Marche en avant ou en arrière.
+        steps:
+          type: integer
+          minimum: 1
+          description: "Nombre de pas. [À DÉCIDER] maximum (aucun dans le code aujourd'hui)."
         speed: { $ref: "#/components/schemas/Speed" }
     TurnRequest:
       type: object
@@ -259,14 +285,22 @@ components:
       required: [type, direction, steps, speed]
       properties:
         type: { const: turn }
-        direction: { type: string, enum: [left, right] }
-        steps: { type: integer, minimum: 1, description: "[TO DECIDE] maximum number of steps (none in the code today)." }
+        direction:
+          type: string
+          enum: [left, right]
+          description: Rotation à gauche ou à droite.
+        steps:
+          type: integer
+          minimum: 1
+          description: "Nombre de pas. [À DÉCIDER] maximum (aucun dans le code aujourd'hui)."
         speed: { $ref: "#/components/schemas/Speed" }
     Movement:
       type: object
       required: [id, type, direction, steps, speed, requestedAt]
       properties:
-        id: { type: string, description: "[TO DECIDE] identifier format; stable, reveals nothing." }
+        id:
+          type: string
+          description: "[À DÉCIDER] format de l'identifiant ; stable, il ne révèle rien."
         type: { type: string, enum: [walk, turn] }
         direction: { type: string, enum: [forward, backward, left, right] }
         steps: { type: integer, minimum: 1 }
@@ -274,29 +308,41 @@ components:
         requestedAt:
           type: string
           format: date-time
-          description: ISO 8601 with time zone.
+          description: Date de l'ordre, ISO 8601 avec fuseau horaire.
     EmergencyStopRequest:
       type: object
       additionalProperties: false
       required: [active]
       properties:
-        active: { type: boolean }
+        active:
+          type: boolean
+          description: "`true` enclenche l'arrêt d'urgence, `false` le relâche."
 
     Problem:
       type: object
-      description: Problem details (RFC 9457). The client decides with `type`, never with `detail`.
+      description: |
+        Détail de problème (RFC 9457). Le client décide avec `type`, jamais avec `detail`.
       required: [type, title, status]
       properties:
         type:
           type: string
           format: uri-reference
           description: |
-            Stable identifier of the kind of problem. [TO DECIDE] base of the identifiers:
-            `urn:peewee:problem:<slug>` is used here (no invented domain).
-        title: { type: string, description: Same for every occurrence of a type. }
-        status: { type: integer, description: Same as the HTTP status. }
-        detail: { type: string, description: Explanation of this occurrence. No stack trace, no secret. }
-        instance: { type: string, format: uri-reference, description: "Optional. [TO DECIDE] used or not." }
+            Identifiant stable du genre de problème. [À DÉCIDER] base des identifiants :
+            `urn:peewee:problem:<slug>` est utilisé ici (aucun domaine inventé).
+        title:
+          type: string
+          description: Résumé court, identique pour toutes les occurrences d'un type.
+        status:
+          type: integer
+          description: Code HTTP, identique à celui de la réponse.
+        detail:
+          type: string
+          description: Explication de cette occurrence. Ni pile d'appels, ni secret.
+        instance:
+          type: string
+          format: uri-reference
+          description: "Facultatif. [À DÉCIDER] utilisé ou non."
     ValidationProblem:
       allOf:
         - $ref: "#/components/schemas/Problem"
@@ -308,23 +354,28 @@ components:
                 type: object
                 required: [pointer, detail]
                 properties:
-                  pointer: { type: string, description: "JSON Pointer (RFC 6901) to the faulty field, e.g. #/speed" }
-                  detail: { type: string }
+                  pointer:
+                    type: string
+                    description: "JSON Pointer (RFC 6901) vers le champ fautif, par exemple #/speed"
+                  detail:
+                    type: string
+                    description: Explication de l'erreur sur ce champ.
 
   responses:
     BadRequest:
-      description: Unreadable request (malformed JSON).
+      description: Requête illisible (JSON mal formé).
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
           example:
             type: "urn:peewee:problem:malformed-request"
-            title: Malformed request
+            title: Requête mal formée
             status: 400
     Unauthorized:
-      description: Token missing or invalid.
+      description: Jeton absent ou invalide.
       headers:
         WWW-Authenticate:
+          description: Schéma d'authentification attendu.
           schema: { type: string }
           example: Bearer
       content:
@@ -332,60 +383,62 @@ components:
           schema: { $ref: "#/components/schemas/Problem" }
           example:
             type: "urn:peewee:problem:unauthorized"
-            title: Unauthorized
+            title: Non authentifié
             status: 401
-            detail: invalid or missing token
+            detail: jeton absent ou invalide
     NotAcceptable:
-      description: Requested format not available (only JSON is served).
+      description: Format demandé indisponible (seul le JSON est servi).
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
     UnsupportedMediaType:
-      description: Content-Type other than application/json.
+      description: Content-Type autre que application/json.
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
           example:
             type: "urn:peewee:problem:unsupported-media-type"
-            title: Unsupported media type
+            title: Format envoyé non pris en charge
             status: 415
     EmergencyStopActive:
-      description: Valid request, but the emergency stop is active.
+      description: Requête valide, mais l'arrêt d'urgence est enclenché.
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
           example:
             type: "urn:peewee:problem:emergency-stop-active"
-            title: Emergency stop active
+            title: Arrêt d'urgence enclenché
             status: 409
-            detail: emergency stop is active
+            detail: l'arrêt d'urgence est enclenché
     Unprocessable:
       description: |
-        Readable request with invalid values: speed outside 20 to 70
-        (`speed-out-of-range`), steps below 1, unknown enumeration value
+        Requête lisible, mais valeurs invalides : vitesse hors de 20 à 70
+        (`speed-out-of-range`), nombre de pas inférieur à 1, valeur d'énumération inconnue
         (`validation-failed`).
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/ValidationProblem" }
           examples:
             speed:
+              summary: Vitesse hors plage
               value:
                 type: "urn:peewee:problem:speed-out-of-range"
-                title: Speed out of range
+                title: Vitesse hors plage
                 status: 422
-                detail: speed must be between 20 and 70
+                detail: la vitesse doit être comprise entre 20 et 70
             validation:
+              summary: Valeurs invalides
               value:
                 type: "urn:peewee:problem:validation-failed"
-                title: Invalid values
+                title: Valeurs invalides
                 status: 422
                 errors:
                   - pointer: "#/steps"
-                    detail: must be at least 1
+                    detail: doit valoir au moins 1
     InternalError:
       description: |
-        Unexpected error. Sober body: the stack stays in the server log.
-        [TO DECIDE] 503 when the robot is unreachable (not defined by the code today).
+        Erreur inattendue. Corps sobre : la pile d'appels reste dans le journal du serveur.
+        [À DÉCIDER] 503 quand le robot est injoignable (non défini par le code aujourd'hui).
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
