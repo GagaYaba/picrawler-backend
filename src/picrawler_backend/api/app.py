@@ -138,7 +138,15 @@ def create_app(
         with contextlib.suppress(asyncio.CancelledError):
             await task
 
-    app = FastAPI(title="PiCrawler control API", version="1.0.0", lifespan=lifespan)
+    # The contract in docs/web-services is the only reference: no generated documentation routes.
+    app = FastAPI(
+        title="PiCrawler control API",
+        version="1.0.0",
+        lifespan=lifespan,
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+    )
     install_error_handlers(app)
     origins = cors_origins if cors_origins is not None else cors_origins_from_environment()
     if origins:
@@ -171,23 +179,22 @@ def create_app(
 
     @v1.post("/movements", status_code=201, dependencies=with_body + [json_out[1]])
     async def create_movement(request: MovementRequest) -> MovementResponse:
-        requested_at = datetime.now(UTC)
-        if isinstance(request, WalkRequest):
-            await safe_robot.walk(Direction(request.direction), request.steps, request.speed)
-            kind = MovementType.WALK
-        else:
-            await safe_robot.turn(TurnDirection(request.direction), request.steps, request.speed)
-            kind = MovementType.TURN
         movement = Movement(
             id=new_movement_id(),
-            type=kind,
+            type=MovementType(request.type),
             direction=request.direction,
             steps=request.steps,
             speed=request.speed,
-            requested_at=requested_at,
+            requested_at=datetime.now(UTC),
         )
-        # Recorded once, after the movement succeeded: a refused order is not in the history.
+        # No movement without a log line: refused orders (409, 422) raise here, before the
+        # write; if the write fails, the error stops the request and the robot does not move.
+        await safe_robot.check_can_move(request.speed)
         history.record(movement)
+        if isinstance(request, WalkRequest):
+            await safe_robot.walk(Direction(request.direction), request.steps, request.speed)
+        else:
+            await safe_robot.turn(TurnDirection(request.direction), request.steps, request.speed)
         return MovementResponse.from_domain(movement)
 
     @v1.put("/emergency-stop", status_code=204, dependencies=with_body)

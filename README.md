@@ -37,7 +37,7 @@ Le matériel est derrière une seule interface, `RobotPort`. Le reste du backend
 
 Contrat de référence : `docs/web-services/openapi.yaml`. Champs JSON en camelCase, erreurs en `application/problem+json`.
 
-Toutes les routes `/v1` exigent l'en-tête `Authorization: Bearer <API_TOKEN>`. Documentation interactive : http://127.0.0.1:8000/docs.
+Toutes les routes `/v1` exigent l'en-tête `Authorization: Bearer <API_TOKEN>`.
 
 ## Installation et lancement
 

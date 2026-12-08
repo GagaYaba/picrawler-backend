@@ -36,4 +36,4 @@ class MovementLog(ABC):
 
     @abstractmethod
     def record(self, movement: Movement) -> None:
-        """Record an accepted movement, once."""
+        """Record an accepted movement, once. Raises if the entry cannot be written."""

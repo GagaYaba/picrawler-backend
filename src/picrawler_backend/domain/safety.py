@@ -14,6 +14,7 @@ from collections.abc import Awaitable, Callable
 
 from picrawler_backend.domain.robot_port import (
     Direction,
+    EmergencyStopActiveError,
     RobotError,
     RobotPort,
     Telemetry,
@@ -72,9 +73,23 @@ class SafeRobot(RobotPort):
             return
         await self.sit(MIN_SAFE_SPEED)
 
-    async def _run(self, speed: int, command: Callable[[], Awaitable[None]]) -> None:
+    async def check_can_move(self, speed: int) -> None:
+        """Raise if a movement would be refused now (speed range, emergency stop).
+
+        Lets a caller write its audit entry before the robot moves, only for an order
+        that is not refused. The limits themselves are applied by ``_run``.
+        """
+        self._check_speed(speed)
+        if (await self._robot.get_telemetry()).emergency_stopped:
+            raise EmergencyStopActiveError("emergency stop is active")
+
+    @staticmethod
+    def _check_speed(speed: int) -> None:
         if not MIN_SAFE_SPEED <= speed <= MAX_SAFE_SPEED:
             raise SafetyLimitError(f"speed must be between {MIN_SAFE_SPEED} and {MAX_SAFE_SPEED}")
+
+    async def _run(self, speed: int, command: Callable[[], Awaitable[None]]) -> None:
+        self._check_speed(speed)
         async with self._lock:
             if self._last_action_end is not None:
                 remaining = MIN_INTERVAL_S - (self._clock() - self._last_action_end)

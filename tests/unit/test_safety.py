@@ -7,6 +7,7 @@ from picrawler_backend.domain import (
     MIN_INTERVAL_S,
     MIN_SAFE_SPEED,
     Direction,
+    EmergencyStopActiveError,
     Posture,
     SafeRobot,
     SafetyLimitError,
@@ -115,3 +116,16 @@ async def test_connection_lost_during_emergency_stop_sends_no_movement(robot, si
     await robot.on_connection_lost()
 
     assert (await simulator.get_telemetry()).posture is Posture.STANDING
+
+
+async def test_check_can_move_refuses_without_moving():
+    robot = SimulatedRobot()
+    safe = SafeRobot(robot)
+
+    await safe.check_can_move(40)
+    with pytest.raises(SafetyLimitError):
+        await safe.check_can_move(90)
+    await safe.emergency_stop()
+    with pytest.raises(EmergencyStopActiveError):
+        await safe.check_can_move(40)
+    assert robot.pose.x_cm == 0.0

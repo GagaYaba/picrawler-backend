@@ -3,7 +3,13 @@
 import json
 from datetime import datetime
 
-from .conftest import AUTH
+from fastapi.testclient import TestClient
+
+from picrawler_backend.adapters import JsonLinesMovementLog
+from picrawler_backend.api import create_app
+from picrawler_backend.domain import MovementLog
+
+from .conftest import AUTH, TOKEN
 
 WALK = {"type": "walk", "direction": "forward", "steps": 3, "speed": 40}
 
@@ -56,13 +62,6 @@ def test_replaying_the_post_creates_a_second_movement(client, movement_log_path)
 
 
 def test_log_is_appended_across_restarts(simulator, movement_log_path):
-    from fastapi.testclient import TestClient
-
-    from picrawler_backend.adapters import JsonLinesMovementLog
-    from picrawler_backend.api import create_app
-
-    from .conftest import TOKEN
-
     for _ in range(2):
         app = create_app(
             robot=simulator, api_token=TOKEN, movement_log=JsonLinesMovementLog(movement_log_path)
@@ -76,3 +75,32 @@ def test_log_holds_no_secret(client, movement_log_path):
     client.post("/v1/movements", json=WALK, headers=AUTH)
 
     assert "t" * 32 not in movement_log_path.read_text(encoding="utf-8")
+
+
+def test_line_is_written_before_the_robot_moves(simulator, movement_log_path):
+    class SpyLog(JsonLinesMovementLog):
+        pose_at_write = None
+
+        def record(self, movement):
+            SpyLog.pose_at_write = simulator.pose.x_cm
+            super().record(movement)
+
+    app = create_app(robot=simulator, api_token=TOKEN, movement_log=SpyLog(movement_log_path))
+
+    assert TestClient(app).post("/v1/movements", json=WALK, headers=AUTH).status_code == 201
+    assert SpyLog.pose_at_write == 0.0
+    assert simulator.pose.x_cm > 0.0
+
+
+def test_robot_does_not_move_when_the_log_write_fails(simulator, assert_problem):
+    class BrokenLog(MovementLog):
+        def record(self, movement):
+            raise OSError("disk full")
+
+    app = create_app(robot=simulator, api_token=TOKEN, movement_log=BrokenLog())
+    client = TestClient(app, raise_server_exceptions=False)
+
+    response = client.post("/v1/movements", json=WALK, headers=AUTH)
+
+    assert_problem(response, 500, None)
+    assert simulator.pose.x_cm == 0.0

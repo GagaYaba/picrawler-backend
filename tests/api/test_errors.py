@@ -133,3 +133,8 @@ def test_500_is_sober(simulator, assert_problem):
     assert_problem(response, 500, None)
     assert "secret internal detail" not in response.text
     assert "Traceback" not in response.text
+
+
+@pytest.mark.parametrize("path", ["/docs", "/redoc", "/openapi.json"])
+def test_generated_documentation_is_not_served(client, assert_problem, path):
+    assert_problem(client.get(path), 404, "not-found")
