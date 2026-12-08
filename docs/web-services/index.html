@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
   <meta charset="utf-8">
-  <title>API de contrôle de PeeWee v1</title>
+  <title>API de contrôle de PiWee v1</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="stylesheet" href="https://unpkg.com/swagger-ui-dist@5.17.14/swagger-ui.css">
   <!-- Généré à partir de openapi.yaml, qui fait référence. À régénérer après toute modification. -->
@@ -15,10 +15,10 @@
       spec: {
   "openapi": "3.1.0",
   "info": {
-    "title": "API de contrôle de PeeWee",
+    "title": "API de contrôle de PiWee",
     "version": "1.0.0",
-    "summary": "Contrat de l'API de contrôle de PeeWee, version 1.",
-    "description": "API de contrôle du robot PeeWee (SunFounder PiCrawler). Elle suit le niveau 2 du modèle\nde Richardson : préfixe `/v1`, ressources en noms au pluriel et en anglais, verbes HTTP\net codes de statut, erreurs en `application/problem+json` (RFC 9457).\n\nRègles de sécurité appliquées par le robot, quel que soit le client : vitesse de 20 à 70,\nau moins 0,25 s entre deux actions, une commande à la fois, arrêt d'urgence jamais mis en\nattente, posture assise à la perte de la liaison.\n\nAuthentification : jeton de l'opérateur dans `Authorization: Bearer <jeton>`.\n"
+    "summary": "Contrat de l'API de contrôle de PiWee, version 1.",
+    "description": "API de contrôle du robot PiWee (SunFounder PiCrawler). Elle suit le niveau 2 du modèle\nde Richardson : préfixe `/v1`, ressources en noms au pluriel et en anglais, verbes HTTP\net codes de statut, erreurs en `application/problem+json` (RFC 9457).\n\nRègles de sécurité appliquées par le robot, quel que soit le client : vitesse de 20 à 70,\nau moins 0,25 s entre deux actions, une commande à la fois, arrêt d'urgence jamais mis en\nattente, posture assise à la perte de la liaison.\n\nAuthentification : jeton de l'opérateur dans `Authorization: Bearer <jeton>`.\n"
   },
   "servers": [
     {

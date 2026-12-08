@@ -1,10 +1,10 @@
 openapi: 3.1.0
 info:
-  title: API de contrôle de PeeWee
+  title: API de contrôle de PiWee
   version: 1.0.0
-  summary: Contrat de l'API de contrôle de PeeWee, version 1.
+  summary: Contrat de l'API de contrôle de PiWee, version 1.
   description: |
-    API de contrôle du robot PeeWee (SunFounder PiCrawler). Elle suit le niveau 2 du modèle
+    API de contrôle du robot PiWee (SunFounder PiCrawler). Elle suit le niveau 2 du modèle
     de Richardson : préfixe `/v1`, ressources en noms au pluriel et en anglais, verbes HTTP
     et codes de statut, erreurs en `application/problem+json` (RFC 9457).
 
