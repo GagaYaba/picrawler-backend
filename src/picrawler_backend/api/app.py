@@ -1,6 +1,6 @@
 """FastAPI application.
 
-Every route except ``/health`` requires the operator token, sent as
+Every route except ``/health`` is under ``/v1`` and requires the operator token, sent as
 ``Authorization: Bearer <token>``. All commands go through ``SafeRobot``.
 """
 
@@ -9,55 +9,40 @@ import contextlib
 import os
 import secrets
 from collections.abc import AsyncIterator
+from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, HTTPException, Request, status
+from fastapi import APIRouter, Depends, FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel, Field
 
-from picrawler_backend.adapters import SimulatedRobot
+from picrawler_backend.adapters import JsonLinesMovementLog, SimulatedRobot
+from picrawler_backend.api.problems import ApiProblem, install_error_handlers
+from picrawler_backend.api.schemas import (
+    EmergencyStopRequest,
+    MovementRequest,
+    MovementResponse,
+    PostureRequest,
+    TelemetryResponse,
+    WalkRequest,
+)
 from picrawler_backend.domain import (
     MIN_INTERVAL_S,
     ConnectionWatchdog,
     Direction,
-    EmergencyStopActiveError,
-    Posture,
+    Movement,
+    MovementLog,
+    MovementType,
     RobotPort,
     SafeRobot,
-    SafetyLimitError,
     TurnDirection,
+    new_movement_id,
 )
 
 MIN_TOKEN_LENGTH = 32
 # Hypothesis to confirm: the operator interface sends a heartbeat every 0.5 s,
 # so 2 s without heartbeat means the connection is lost.
 DEFAULT_HEARTBEAT_TIMEOUT_S = 2.0
-
-
-class SpeedCommand(BaseModel):
-    speed: int
-
-
-class WalkCommand(BaseModel):
-    direction: Direction
-    steps: int = Field(ge=1)
-    speed: int
-
-
-class TurnCommand(BaseModel):
-    direction: TurnDirection
-    steps: int = Field(ge=1)
-    speed: int
-
-
-class TelemetryResponse(BaseModel):
-    posture: Posture
-    connected: bool
-    emergency_stopped: bool
-    battery_voltage: float | None
-    cpu_temperature_celsius: float | None
 
 
 def robot_from_environment() -> RobotPort:
@@ -72,6 +57,14 @@ def robot_from_environment() -> RobotPort:
     if mode == "simulated":
         return SimulatedRobot()
     raise RuntimeError(f"unsupported ROBOT_MODE: {mode!r}")
+
+
+def movement_log_from_environment() -> MovementLog:
+    """Build the movement log at MOVEMENT_LOG_PATH. No default: the audit log is never skipped."""
+    path = os.environ.get("MOVEMENT_LOG_PATH", "")
+    if not path:
+        raise RuntimeError("MOVEMENT_LOG_PATH must be set")
+    return JsonLinesMovementLog(path)
 
 
 def cors_origins_from_environment() -> list[str]:
@@ -89,12 +82,14 @@ def create_app(
     heartbeat_timeout_s: float | None = None,
     watchdog_period_s: float = MIN_INTERVAL_S,
     cors_origins: list[str] | None = None,
+    movement_log: MovementLog | None = None,
 ) -> FastAPI:
     """Create the API. Refuses to start without a strong enough operator token."""
     token = api_token if api_token is not None else os.environ.get("API_TOKEN", "")
     if len(token) < MIN_TOKEN_LENGTH:
         raise RuntimeError(f"API_TOKEN must be set and at least {MIN_TOKEN_LENGTH} characters")
 
+    history = movement_log if movement_log is not None else movement_log_from_environment()
     safe_robot = SafeRobot(robot if robot is not None else robot_from_environment())
     timeout = (
         heartbeat_timeout_s
@@ -110,11 +105,25 @@ def create_app(
         if credentials is None or not secrets.compare_digest(
             credentials.credentials.encode(), token.encode()
         ):
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="invalid or missing token",
+            raise ApiProblem(
+                401,
+                detail="jeton absent ou invalide",
                 headers={"WWW-Authenticate": "Bearer"},
             )
+
+    def require_json_body(request: Request) -> None:
+        media_type = request.headers.get("content-type", "").split(";")[0].strip().lower()
+        if media_type != "application/json":
+            raise ApiProblem(415, detail="le corps doit être envoyé en application/json")
+
+    def require_json_response(request: Request) -> None:
+        """Only JSON is served: refuse an Accept header that excludes it."""
+        accepted = [
+            part.split(";")[0].strip().lower()
+            for part in request.headers.get("accept", "*/*").split(",")
+        ]
+        if not {"*/*", "application/*", "application/json"} & set(accepted):
+            raise ApiProblem(406, detail="seul application/json est disponible")
 
     async def watch_connection() -> None:
         while True:
@@ -129,66 +138,77 @@ def create_app(
         with contextlib.suppress(asyncio.CancelledError):
             await task
 
-    app = FastAPI(title="PiCrawler control API", version="0.1.0", lifespan=lifespan)
+    # The contract in docs/web-services is the only reference: no generated documentation routes.
+    app = FastAPI(
+        title="PiCrawler control API",
+        version="1.0.0",
+        lifespan=lifespan,
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+    )
+    install_error_handlers(app)
     origins = cors_origins if cors_origins is not None else cors_origins_from_environment()
     if origins:
         app.add_middleware(
             CORSMiddleware,
             allow_origins=origins,
-            allow_methods=["GET", "POST"],
+            allow_methods=["GET", "POST", "PUT"],
             allow_headers=["Authorization", "Content-Type"],
         )
     operator = [Depends(require_operator)]
-
-    @app.exception_handler(SafetyLimitError)
-    async def safety_limit_handler(_: Request, error: SafetyLimitError) -> JSONResponse:
-        return JSONResponse(status_code=422, content={"detail": str(error)})
-
-    @app.exception_handler(EmergencyStopActiveError)
-    async def emergency_stop_handler(_: Request, error: EmergencyStopActiveError) -> JSONResponse:
-        return JSONResponse(status_code=409, content={"detail": str(error)})
+    with_body = [Depends(require_operator), Depends(require_json_body)]
+    json_out = [Depends(require_operator), Depends(require_json_response)]
+    v1 = APIRouter(prefix="/v1")
 
     @app.get("/health")
     async def health() -> dict[str, str]:
         return {"status": "ok"}
 
-    @app.post("/heartbeat", status_code=204, dependencies=operator)
-    async def heartbeat() -> None:
-        watchdog.heartbeat()
-
-    @app.get("/telemetry", dependencies=operator)
+    @v1.get("/telemetry", dependencies=json_out)
     async def telemetry() -> TelemetryResponse:
-        state = await safe_robot.get_telemetry()
-        return TelemetryResponse(
-            posture=state.posture,
-            connected=state.connected,
-            emergency_stopped=state.emergency_stopped,
-            battery_voltage=state.battery_voltage,
-            cpu_temperature_celsius=state.cpu_temperature_celsius,
+        return TelemetryResponse.from_domain(await safe_robot.get_telemetry())
+
+    @v1.put("/posture", status_code=204, dependencies=with_body)
+    async def put_posture(request: PostureRequest) -> Response:
+        if request.posture == "standing":
+            await safe_robot.stand(request.speed)
+        else:
+            await safe_robot.sit(request.speed)
+        return Response(status_code=204)
+
+    @v1.post("/movements", status_code=201, dependencies=with_body + [json_out[1]])
+    async def create_movement(request: MovementRequest) -> MovementResponse:
+        movement = Movement(
+            id=new_movement_id(),
+            type=MovementType(request.type),
+            direction=request.direction,
+            steps=request.steps,
+            speed=request.speed,
+            requested_at=datetime.now(UTC),
         )
+        # No movement without a log line: refused orders (409, 422) raise here, before the
+        # write; if the write fails, the error stops the request and the robot does not move.
+        await safe_robot.check_can_move(request.speed)
+        history.record(movement)
+        if isinstance(request, WalkRequest):
+            await safe_robot.walk(Direction(request.direction), request.steps, request.speed)
+        else:
+            await safe_robot.turn(TurnDirection(request.direction), request.steps, request.speed)
+        return MovementResponse.from_domain(movement)
 
-    @app.post("/commands/stand", status_code=204, dependencies=operator)
-    async def stand(command: SpeedCommand) -> None:
-        await safe_robot.stand(command.speed)
+    @v1.put("/emergency-stop", status_code=204, dependencies=with_body)
+    async def put_emergency_stop(request: EmergencyStopRequest) -> Response:
+        if request.active:
+            await safe_robot.emergency_stop()
+        else:
+            await safe_robot.reset_emergency_stop()
+        return Response(status_code=204)
 
-    @app.post("/commands/sit", status_code=204, dependencies=operator)
-    async def sit(command: SpeedCommand) -> None:
-        await safe_robot.sit(command.speed)
+    @v1.put("/heartbeat", status_code=204, dependencies=operator)
+    async def put_heartbeat() -> Response:
+        watchdog.heartbeat()
+        return Response(status_code=204)
 
-    @app.post("/commands/walk", status_code=204, dependencies=operator)
-    async def walk(command: WalkCommand) -> None:
-        await safe_robot.walk(command.direction, command.steps, command.speed)
-
-    @app.post("/commands/turn", status_code=204, dependencies=operator)
-    async def turn(command: TurnCommand) -> None:
-        await safe_robot.turn(command.direction, command.steps, command.speed)
-
-    @app.post("/emergency-stop", status_code=204, dependencies=operator)
-    async def emergency_stop() -> None:
-        await safe_robot.emergency_stop()
-
-    @app.post("/emergency-stop/reset", status_code=204, dependencies=operator)
-    async def reset_emergency_stop() -> None:
-        await safe_robot.reset_emergency_stop()
-
+    app.include_router(v1)
     return app

@@ -1,5 +1,6 @@
 """Domain layer: robot interface and data types, independent of any framework."""
 
+from picrawler_backend.domain.movement import Movement, MovementLog, MovementType, new_movement_id
 from picrawler_backend.domain.robot_port import (
     Direction,
     EmergencyStopActiveError,
@@ -25,6 +26,9 @@ __all__ = [
     "ConnectionWatchdog",
     "Direction",
     "EmergencyStopActiveError",
+    "Movement",
+    "MovementLog",
+    "MovementType",
     "Posture",
     "RobotError",
     "RobotPort",
@@ -32,4 +36,5 @@ __all__ = [
     "SafetyLimitError",
     "Telemetry",
     "TurnDirection",
+    "new_movement_id",
 ]
