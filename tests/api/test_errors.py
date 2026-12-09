@@ -7,7 +7,7 @@ from picrawler_backend.api import create_app
 
 from .conftest import AUTH, TOKEN
 
-WALK = {"type": "walk", "direction": "forward", "steps": 1, "speed": 50}
+WALK = {"type": "walk", "direction": "forward", "speed": 50}
 
 
 def test_400_malformed_json(client, assert_problem):
@@ -94,7 +94,7 @@ def test_422_speed_out_of_range(client, assert_problem, simulator):
 @pytest.mark.parametrize(
     ("path", "payload", "pointer"),
     [
-        ("/v1/movements", {**WALK, "steps": 0}, "#/steps"),
+        ("/v1/movements", {**WALK, "steps": 1}, "#/steps"),
         ("/v1/movements", {**WALK, "direction": "left"}, "#/direction"),
         ("/v1/movements", {**WALK, "speed": "40"}, "#/speed"),
         ("/v1/movements", {"type": "jump"}, "#/type"),
@@ -138,3 +138,15 @@ def test_500_is_sober(simulator, assert_problem):
 @pytest.mark.parametrize("path", ["/docs", "/redoc", "/openapi.json"])
 def test_generated_documentation_is_not_served(client, assert_problem, path):
     assert_problem(client.get(path), 404, "not-found")
+
+
+@pytest.mark.parametrize(
+    "kind", [{"type": "walk", "direction": "forward"}, {"type": "turn", "direction": "left"}]
+)
+def test_422_when_an_old_client_sends_steps(client, assert_problem, simulator, kind):
+    response = client.post("/v1/movements", json={**kind, "steps": 3, "speed": 40}, headers=AUTH)
+
+    body = assert_problem(response, 422, "validation-failed", "ValidationProblem")
+    assert [e["pointer"] for e in body["errors"]] == ["#/steps"]
+    assert simulator.pose.x_cm == 0.0
+    assert simulator.pose.heading_deg == 0.0

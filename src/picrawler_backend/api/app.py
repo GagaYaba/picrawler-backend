@@ -183,7 +183,6 @@ def create_app(
             id=new_movement_id(),
             type=MovementType(request.type),
             direction=request.direction,
-            steps=request.steps,
             speed=request.speed,
             requested_at=datetime.now(UTC),
         )
@@ -192,9 +191,9 @@ def create_app(
         await safe_robot.check_can_move(request.speed)
         history.record(movement)
         if isinstance(request, WalkRequest):
-            await safe_robot.walk(Direction(request.direction), request.steps, request.speed)
+            await safe_robot.walk(Direction(request.direction), request.speed)
         else:
-            await safe_robot.turn(TurnDirection(request.direction), request.steps, request.speed)
+            await safe_robot.turn(TurnDirection(request.direction), request.speed)
         return MovementResponse.from_domain(movement)
 
     @v1.put("/emergency-stop", status_code=204, dependencies=with_body)

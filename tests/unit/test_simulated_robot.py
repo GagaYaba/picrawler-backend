@@ -12,10 +12,10 @@ def robot() -> SimulatedRobot:
 
 
 @pytest.mark.parametrize(
-    ("direction", "expected_x"), [(Direction.FORWARD, 30.0), (Direction.BACKWARD, -30.0)]
+    ("direction", "expected_x"), [(Direction.FORWARD, 10.0), (Direction.BACKWARD, -10.0)]
 )
 async def test_walk_moves_along_heading(robot, direction, expected_x):
-    await robot.walk(direction, steps=3, speed=50)
+    await robot.walk(direction, speed=50)
 
     assert robot.pose.x_cm == pytest.approx(expected_x)
     assert robot.pose.y_cm == pytest.approx(0.0)
@@ -23,8 +23,8 @@ async def test_walk_moves_along_heading(robot, direction, expected_x):
 
 
 async def test_walk_after_turn_follows_new_heading(robot):
-    await robot.turn(TurnDirection.LEFT, steps=1, speed=50)
-    await robot.walk(Direction.FORWARD, steps=1, speed=50)
+    await robot.turn(TurnDirection.LEFT, speed=50)
+    await robot.walk(Direction.FORWARD, speed=50)
 
     assert robot.pose.heading_deg == pytest.approx(90.0)
     assert robot.pose.x_cm == pytest.approx(0.0, abs=1e-9)
@@ -34,7 +34,7 @@ async def test_walk_after_turn_follows_new_heading(robot):
 async def test_emergency_stop_interrupts_movement_in_progress():
     robot = SimulatedRobot(step_duration_s=0.05)
 
-    walking = asyncio.create_task(robot.walk(Direction.FORWARD, steps=5, speed=50))
+    walking = asyncio.create_task(robot.walk(Direction.FORWARD, speed=50))
     await asyncio.sleep(0.01)
     await robot.emergency_stop()
 

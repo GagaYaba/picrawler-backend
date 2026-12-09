@@ -4,7 +4,7 @@ import pytest
 
 from .conftest import AUTH
 
-WALK = {"type": "walk", "direction": "forward", "steps": 3, "speed": 40}
+WALK = {"type": "walk", "direction": "forward", "speed": 40}
 
 
 def test_routes_are_the_ones_of_the_contract(client, contract):
@@ -39,12 +39,8 @@ def test_movement_201_matches_schema(client, assert_schema):
     assert response.status_code == 201
     body = response.json()
     assert_schema(body, "Movement")
-    assert (body["type"], body["direction"], body["steps"], body["speed"]) == (
-        "walk",
-        "forward",
-        3,
-        40,
-    )
+    assert (body["type"], body["direction"], body["speed"]) == ("walk", "forward", 40)
+    assert "steps" not in body
     assert body["requestedAt"].endswith(("Z", "+00:00"))
 
 
@@ -52,7 +48,7 @@ def test_movement_201_matches_schema(client, assert_schema):
     "body",
     [
         WALK,
-        {"type": "turn", "direction": "right", "steps": 1, "speed": 20},
+        {"type": "turn", "direction": "right", "speed": 20},
     ],
 )
 def test_request_examples_of_the_contract_are_accepted(client, assert_schema, contract, body):

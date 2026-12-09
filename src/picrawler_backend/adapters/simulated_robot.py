@@ -66,32 +66,32 @@ class SimulatedRobot(RobotPort):
         return self._pose
 
     async def stand(self, speed: int) -> None:
-        self._check_can_move(speed, steps=1)
-        await self._wait(1)
+        self._check_can_move(speed)
+        await self._wait()
         self._posture = Posture.STANDING
 
     async def sit(self, speed: int) -> None:
-        self._check_can_move(speed, steps=1)
-        await self._wait(1)
+        self._check_can_move(speed)
+        await self._wait()
         self._posture = Posture.SITTING
 
-    async def walk(self, direction: Direction, steps: int, speed: int) -> None:
-        self._check_can_move(speed, steps)
+    async def walk(self, direction: Direction, speed: int) -> None:
+        self._check_can_move(speed)
         sign = 1 if direction is Direction.FORWARD else -1
         heading = math.radians(self._pose.heading_deg)
-        distance = sign * steps * self._step_length_cm
-        await self._move(steps)
+        distance = sign * self._step_length_cm
+        await self._move()
         self._pose = Pose(
             x_cm=self._pose.x_cm + distance * math.cos(heading),
             y_cm=self._pose.y_cm + distance * math.sin(heading),
             heading_deg=self._pose.heading_deg,
         )
 
-    async def turn(self, direction: TurnDirection, steps: int, speed: int) -> None:
-        self._check_can_move(speed, steps)
+    async def turn(self, direction: TurnDirection, speed: int) -> None:
+        self._check_can_move(speed)
         sign = 1 if direction is TurnDirection.LEFT else -1
-        await self._move(steps)
-        heading = (self._pose.heading_deg + sign * steps * self._turn_angle_deg) % 360
+        await self._move()
+        heading = (self._pose.heading_deg + sign * self._turn_angle_deg) % 360
         self._pose = Pose(x_cm=self._pose.x_cm, y_cm=self._pose.y_cm, heading_deg=heading)
 
     async def emergency_stop(self) -> None:
@@ -107,21 +107,19 @@ class SimulatedRobot(RobotPort):
             emergency_stopped=self._emergency_stopped,
         )
 
-    def _check_can_move(self, speed: int, steps: int) -> None:
+    def _check_can_move(self, speed: int) -> None:
         if self._emergency_stopped:
             raise EmergencyStopActiveError("emergency stop is active")
         if not MIN_SPEED <= speed <= MAX_SPEED:
             raise ValueError(f"speed must be between {MIN_SPEED} and {MAX_SPEED}")
-        if steps < 1:
-            raise ValueError("steps must be at least 1")
 
-    async def _move(self, steps: int) -> None:
+    async def _move(self) -> None:
         self._posture = Posture.MOVING
-        await self._wait(steps)
+        await self._wait()
         if self._emergency_stopped:
             raise EmergencyStopActiveError("movement interrupted by emergency stop")
         self._posture = Posture.STANDING
 
-    async def _wait(self, steps: int) -> None:
+    async def _wait(self) -> None:
         if self._step_duration_s:
-            await asyncio.sleep(steps * self._step_duration_s)
+            await asyncio.sleep(self._step_duration_s)

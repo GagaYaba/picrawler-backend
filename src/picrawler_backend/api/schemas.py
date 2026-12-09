@@ -50,14 +50,12 @@ class PostureRequest(StrictRequest):
 class WalkRequest(StrictRequest):
     type: Literal["walk"]
     direction: Literal["forward", "backward"]
-    steps: int = Field(ge=1)
     speed: int
 
 
 class TurnRequest(StrictRequest):
     type: Literal["turn"]
     direction: Literal["left", "right"]
-    steps: int = Field(ge=1)
     speed: int
 
 
@@ -72,7 +70,6 @@ class MovementResponse(ApiModel):
     id: str
     type: Literal["walk", "turn"]
     direction: Literal["forward", "backward", "left", "right"]
-    steps: int
     speed: int
     requested_at: datetime
 
@@ -82,7 +79,6 @@ class MovementResponse(ApiModel):
             id=movement.id,
             type=movement.type.value,
             direction=movement.direction,
-            steps=movement.steps,
             speed=movement.speed,
             requested_at=movement.requested_at,
         )

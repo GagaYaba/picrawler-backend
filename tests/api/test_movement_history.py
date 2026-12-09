@@ -11,7 +11,7 @@ from picrawler_backend.domain import MovementLog
 
 from .conftest import AUTH, TOKEN
 
-WALK = {"type": "walk", "direction": "forward", "steps": 3, "speed": 40}
+WALK = {"type": "walk", "direction": "forward", "speed": 40}
 
 
 def logged(path) -> list[dict]:
@@ -33,7 +33,7 @@ def test_accepted_order_is_logged_once_with_the_id_of_the_response(client, movem
     assert datetime.fromisoformat(entry["requestedAt"]) == datetime.fromisoformat(
         movement["requestedAt"]
     )
-    assert list(movement) == ["id", "type", "direction", "steps", "speed", "requestedAt"]
+    assert list(movement) == ["id", "type", "direction", "speed", "requestedAt"]
 
 
 def test_refused_orders_are_not_logged(client, movement_log_path):
@@ -41,7 +41,7 @@ def test_refused_orders_are_not_logged(client, movement_log_path):
     stopped = client.post("/v1/movements", json=WALK, headers=AUTH)
     client.put("/v1/emergency-stop", json={"active": False}, headers=AUTH)
     too_fast = client.post("/v1/movements", json={**WALK, "speed": 90}, headers=AUTH)
-    invalid = client.post("/v1/movements", json={**WALK, "steps": 0}, headers=AUTH)
+    invalid = client.post("/v1/movements", json={**WALK, "steps": 1}, headers=AUTH)
     unauthorized = client.post("/v1/movements", json=WALK)
 
     assert [r.status_code for r in (stopped, too_fast, invalid, unauthorized)] == [

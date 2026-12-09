@@ -8,7 +8,7 @@ from picrawler_backend.api import create_app
 
 from .conftest import AUTH, TOKEN
 
-WALK = {"type": "walk", "direction": "forward", "steps": 1, "speed": 50}
+WALK = {"type": "walk", "direction": "forward", "speed": 50}
 
 
 @pytest.mark.parametrize("token", ["", "short"])
@@ -39,7 +39,7 @@ def test_walk_moves_robot_and_updates_telemetry(client, simulator):
 
 
 def test_turn_changes_heading(client, simulator):
-    turn = {"type": "turn", "direction": "left", "steps": 2, "speed": 40}
+    turn = {"type": "turn", "direction": "left", "speed": 40}
 
     assert client.post("/v1/movements", json=turn, headers=AUTH).status_code == 201
     assert simulator.pose.heading_deg > 0.0

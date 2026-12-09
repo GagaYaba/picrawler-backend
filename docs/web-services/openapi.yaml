@@ -94,7 +94,8 @@ paths:
       operationId: createMovement
       summary: Ordonner un déplacement (marche ou rotation)
       description: |
-        Crée un déplacement. Non idempotent : un nouvel essai ordonne un second déplacement.
+        Crée un déplacement. Chaque ordre vaut un pas ; pour avancer plus loin, envoyer
+        plusieurs ordres. Non idempotent : un nouvel essai ordonne un second déplacement.
         L'ordre accepté est inscrit une seule fois dans l'historique des mouvements, qui sert
         aussi de journal d'audit (fichier journal, aucun secret). Les commandes s'exécutent une
         à la fois : une seconde demande attend la fin de la première. La réponse arrive à la
@@ -107,10 +108,10 @@ paths:
             examples:
               walk:
                 summary: Marcher en avant
-                value: { type: walk, direction: forward, steps: 3, speed: 40 }
+                value: { type: walk, direction: forward, speed: 40 }
               turn:
                 summary: Tourner à gauche
-                value: { type: turn, direction: left, steps: 2, speed: 40 }
+                value: { type: turn, direction: left, speed: 40 }
       responses:
         "201":
           description: Déplacement effectué et enregistré.
@@ -121,7 +122,6 @@ paths:
                 id: "mv-0001"
                 type: walk
                 direction: forward
-                steps: 3
                 speed: 40
                 requestedAt: "2026-12-10T09:30:00+01:00"
         "400": { $ref: "#/components/responses/BadRequest" }
@@ -243,43 +243,34 @@ components:
     WalkRequest:
       type: object
       additionalProperties: false
-      required: [type, direction, steps, speed]
+      required: [type, direction, speed]
       properties:
         type: { const: walk }
         direction:
           type: string
           enum: [forward, backward]
           description: Marche en avant ou en arrière.
-        steps:
-          type: integer
-          minimum: 1
-          description: Nombre de pas, au moins 1.
         speed: { $ref: "#/components/schemas/Speed" }
     TurnRequest:
       type: object
       additionalProperties: false
-      required: [type, direction, steps, speed]
+      required: [type, direction, speed]
       properties:
         type: { const: turn }
         direction:
           type: string
           enum: [left, right]
           description: Rotation à gauche ou à droite.
-        steps:
-          type: integer
-          minimum: 1
-          description: Nombre de pas, au moins 1.
         speed: { $ref: "#/components/schemas/Speed" }
     Movement:
       type: object
-      required: [id, type, direction, steps, speed, requestedAt]
+      required: [id, type, direction, speed, requestedAt]
       properties:
         id:
           type: string
           description: Identifiant stable du mouvement.
         type: { type: string, enum: [walk, turn] }
         direction: { type: string, enum: [forward, backward, left, right] }
-        steps: { type: integer, minimum: 1 }
         speed: { $ref: "#/components/schemas/Speed" }
         requestedAt:
           type: string
@@ -410,8 +401,8 @@ components:
     Unprocessable:
       description: |
         Requête lisible, mais valeurs invalides : vitesse hors de 20 à 70
-        (`speed-out-of-range`), nombre de pas inférieur à 1, valeur d'énumération inconnue
-        (`validation-failed`).
+        (`speed-out-of-range`), valeur d'énumération inconnue ou champ inconnu, par exemple
+        `steps` envoyé par un ancien client (`validation-failed`).
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/ValidationProblem" }
@@ -431,7 +422,7 @@ components:
                 status: 422
                 errors:
                   - pointer: "#/steps"
-                    detail: doit valoir au moins 1
+                    detail: champ inconnu
     InternalError:
       description: |
         Erreur inattendue. Corps sobre : la pile d'appels reste dans le journal du serveur.
