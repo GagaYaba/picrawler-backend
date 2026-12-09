@@ -21,7 +21,6 @@ class Movement:
     id: str
     type: MovementType
     direction: str
-    steps: int
     speed: int
     requested_at: datetime
 

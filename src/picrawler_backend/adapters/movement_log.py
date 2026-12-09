@@ -7,7 +7,7 @@ from picrawler_backend.domain import Movement, MovementLog
 
 
 class JsonLinesMovementLog(MovementLog):
-    """Writes ``id, type, direction, steps, speed, requestedAt`` and nothing else.
+    """Writes ``id, type, direction, speed, requestedAt`` and nothing else.
 
     No token, no header, no client data: the log never holds a secret.
     """
@@ -22,7 +22,6 @@ class JsonLinesMovementLog(MovementLog):
                 "id": movement.id,
                 "type": movement.type.value,
                 "direction": movement.direction,
-                "steps": movement.steps,
                 "speed": movement.speed,
                 "requestedAt": movement.requested_at.isoformat(),
             }

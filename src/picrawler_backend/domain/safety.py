@@ -52,11 +52,11 @@ class SafeRobot(RobotPort):
     async def sit(self, speed: int) -> None:
         await self._run(speed, lambda: self._robot.sit(speed))
 
-    async def walk(self, direction: Direction, steps: int, speed: int) -> None:
-        await self._run(speed, lambda: self._robot.walk(direction, steps, speed))
+    async def walk(self, direction: Direction, speed: int) -> None:
+        await self._run(speed, lambda: self._robot.walk(direction, speed))
 
-    async def turn(self, direction: TurnDirection, steps: int, speed: int) -> None:
-        await self._run(speed, lambda: self._robot.turn(direction, steps, speed))
+    async def turn(self, direction: TurnDirection, speed: int) -> None:
+        await self._run(speed, lambda: self._robot.turn(direction, speed))
 
     async def emergency_stop(self) -> None:
         await self._robot.emergency_stop()

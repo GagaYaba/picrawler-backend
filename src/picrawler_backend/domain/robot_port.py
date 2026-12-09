@@ -68,12 +68,12 @@ class RobotPort(ABC):
         """Move to the sitting posture (safe position)."""
 
     @abstractmethod
-    async def walk(self, direction: Direction, steps: int, speed: int) -> None:
-        """Walk a number of steps in the given direction."""
+    async def walk(self, direction: Direction, speed: int) -> None:
+        """Walk one step in the given direction."""
 
     @abstractmethod
-    async def turn(self, direction: TurnDirection, steps: int, speed: int) -> None:
-        """Turn on the spot for a number of steps."""
+    async def turn(self, direction: TurnDirection, speed: int) -> None:
+        """Turn on the spot by one step."""
 
     @abstractmethod
     async def emergency_stop(self) -> None:

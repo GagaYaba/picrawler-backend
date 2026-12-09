@@ -47,21 +47,21 @@ def robot(simulator, clock) -> SafeRobot:
 @pytest.mark.parametrize("speed", [19, 71])
 async def test_speed_outside_safe_range_is_refused_and_not_sent(robot, simulator, speed):
     with pytest.raises(SafetyLimitError):
-        await robot.walk(Direction.FORWARD, steps=1, speed=speed)
+        await robot.walk(Direction.FORWARD, speed=speed)
 
     assert simulator.pose.x_cm == 0.0
 
 
 @pytest.mark.parametrize("speed", [20, 70])
 async def test_speed_at_safe_limits_is_accepted(robot, simulator, speed):
-    await robot.walk(Direction.FORWARD, steps=1, speed=speed)
+    await robot.walk(Direction.FORWARD, speed=speed)
 
     assert simulator.pose.x_cm > 0.0
 
 
 async def test_waits_minimum_interval_between_actions(robot, clock):
     await robot.stand(speed=50)
-    await robot.walk(Direction.FORWARD, steps=1, speed=50)
+    await robot.walk(Direction.FORWARD, speed=50)
 
     assert clock.sleeps == [pytest.approx(MIN_INTERVAL_S)]
 
@@ -73,7 +73,7 @@ async def test_commands_run_one_at_a_time():
             self.active = 0
             self.max_active = 0
 
-        async def walk(self, direction, steps, speed):
+        async def walk(self, direction, speed):
             self.active += 1
             self.max_active = max(self.max_active, self.active)
             await asyncio.sleep(0.01)
@@ -82,7 +82,7 @@ async def test_commands_run_one_at_a_time():
     inner = OverlapDetector()
     robot = SafeRobot(inner)
 
-    await asyncio.gather(*(robot.walk(Direction.FORWARD, steps=1, speed=50) for _ in range(3)))
+    await asyncio.gather(*(robot.walk(Direction.FORWARD, speed=50) for _ in range(3)))
 
     assert inner.max_active == 1
 
@@ -91,7 +91,7 @@ async def test_emergency_stop_does_not_wait_for_movement_in_progress():
     simulator = SimulatedRobot(step_duration_s=1.0)
     robot = SafeRobot(simulator)
 
-    walking = asyncio.create_task(robot.walk(Direction.FORWARD, steps=5, speed=50))
+    walking = asyncio.create_task(robot.walk(Direction.FORWARD, speed=50))
     await asyncio.sleep(0.01)
     await asyncio.wait_for(robot.emergency_stop(), timeout=0.1)
 
