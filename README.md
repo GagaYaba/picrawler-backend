@@ -76,7 +76,7 @@ ruff format --check .
 python -m pytest
 ```
 
-La CI exécute ces commandes, ainsi que `pip-audit`, sur Python 3.12 et 3.13. Une couverture inférieure à 80 % fait échouer les tests.
+La CI exécute ces commandes, ainsi que `pip-audit` et Spectral sur le contrat OpenAPI (`npx @stoplight/spectral-cli lint docs/web-services/openapi.yaml`), sur Python 3.12 et 3.13. Une couverture inférieure à 80 % fait échouer les tests.
 
 ## Branches
 
