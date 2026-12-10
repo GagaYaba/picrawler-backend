@@ -34,6 +34,10 @@ from picrawler_backend.domain.ai_port import (
     parse_emotion,
 )
 
+# Longest wait for a status or a cancel request, in seconds. Local loopback call: the value
+# is a placeholder until the real latency is measured. [À MESURER]
+STATUS_TIMEOUT_S = 2.0
+
 _ERRORS: dict[str, type[AIError]] = {
     BlockedReason.DISABLED: AIDisabledError,
     BlockedReason.UNAVAILABLE: AIUnavailableError,
@@ -105,7 +109,7 @@ class RemoteAI(AIPort):
             raise AIUnavailableError("the answer was cut before its end")
 
     async def status(self) -> AssistantStatus:
-        data = await self._get_status(timeout=None)
+        data = await self._get_status(timeout=STATUS_TIMEOUT_S)
         mode = data.get("mode")
         if mode not in _MODES:  # includes "fake": scripted answers are not an assistant
             return AssistantStatus(
@@ -128,7 +132,9 @@ class RemoteAI(AIPort):
     async def cancel(self) -> None:
         self._cancelled = True
         try:
-            await self._client.post(f"{self._base_url}/v1/cancel")
+            await self._client.post(f"{self._base_url}/v1/cancel", timeout=STATUS_TIMEOUT_S)
+        except httpx.TimeoutException as error:
+            raise AITimeoutError("the service did not answer in time") from error
         except httpx.TransportError as error:
             raise AIUnavailableError("the service is unreachable") from error
 
@@ -140,7 +146,7 @@ class RemoteAI(AIPort):
         if mode not in _MODES:
             raise AIUnavailableError(f"the service is in mode {mode!r}, not a real assistant")
 
-    async def _get_status(self, timeout: float | None) -> dict:
+    async def _get_status(self, timeout: float) -> dict:
         try:
             response = await self._client.get(f"{self._base_url}/v1/status", timeout=timeout)
         except httpx.TimeoutException as error:

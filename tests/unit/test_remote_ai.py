@@ -267,3 +267,50 @@ async def test_cancel_posts_to_the_service_and_ends_the_stream_quietly():
 async def test_a_cancelled_error_without_our_cancel_is_not_silent():
     with pytest.raises(AIUnavailableError):
         await _collect(_remote([svc.error("cancelled", truncated=True)]))
+
+
+async def _silent_server():
+    """A real local server that accepts connections and never answers."""
+    import asyncio
+
+    async def handle(reader, writer):
+        await asyncio.sleep(30)
+
+    server = await asyncio.start_server(handle, "127.0.0.1", 0)
+    port = server.sockets[0].getsockname()[1]
+    return server, f"http://127.0.0.1:{port}"
+
+
+@pytest.mark.parametrize("call", ["status", "cancel", "respond"])
+async def test_a_service_that_never_answers_ends_in_a_timeout(call, monkeypatch):
+    from picrawler_backend.adapters import remote_ai
+
+    monkeypatch.setattr(remote_ai, "STATUS_TIMEOUT_S", 0.1)
+    server, url = await _silent_server()
+    short = AssistantRequest(TextUtterance("Bonjour"), deadline_s=0.1)
+    try:
+        async with httpx.AsyncClient() as client:
+            ai = RemoteAI(url, client)
+            with pytest.raises(AITimeoutError):
+                if call == "status":
+                    await ai.status()
+                elif call == "cancel":
+                    await ai.cancel()
+                else:
+                    [c async for c in ai.respond(short)]
+    finally:
+        server.close()
+
+
+async def test_status_and_cancel_use_the_named_timeout():
+    seen: list[httpx.Request] = []
+    ai = _remote(seen=seen)
+
+    await ai.status()
+    await ai.cancel()
+
+    from picrawler_backend.adapters.remote_ai import STATUS_TIMEOUT_S
+
+    for request in seen:
+        assert request.extensions["timeout"]["read"] == STATUS_TIMEOUT_S
+        assert request.extensions["timeout"]["connect"] == STATUS_TIMEOUT_S
