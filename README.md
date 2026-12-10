@@ -46,13 +46,15 @@ Toutes les routes `/v1` exigent l'en-tête `Authorization: Bearer <API_TOKEN>`.
 Python 3.12 ou plus.
 
 ```
-python -m venv .venv
-source .venv/bin/activate        # Windows : .venv\Scripts\activate
+python -m venv .venv && source .venv/bin/activate      # Windows : .venv\Scripts\activate
 pip install -e ".[dev]"
-export ROBOT_MODE=simulated
-export API_TOKEN=<jeton d'au moins 32 caractères>   # Windows : set API_TOKEN=...
+export ROBOT_MODE=simulated MOVEMENT_LOG_PATH=data/movements.jsonl API_TOKEN=$(python -c "import secrets; print(secrets.token_urlsafe(32))")
 uvicorn --factory picrawler_backend.api:create_app --reload
 ```
+
+Windows (PowerShell) : remplacer la troisième commande par `$env:ROBOT_MODE="simulated"; $env:MOVEMENT_LOG_PATH="data/movements.jsonl"; $env:API_TOKEN="<jeton d'au moins 32 caractères>"`.
+
+`ROBOT_MODE`, `MOVEMENT_LOG_PATH` et `API_TOKEN` sont obligatoires : sans elles, l'API refuse de démarrer. L'API écoute sur `http://localhost:8000` ; `GET /health` répond sans jeton.
 
 ## Configuration
 
@@ -61,6 +63,7 @@ Copier `.env.template` vers `.env`. Ne jamais versionner `.env` ni aucun secret.
 | Variable | Rôle |
 |---|---|
 | `ROBOT_MODE` | Implémentation du robot. Obligatoire, sans valeur par défaut : l'API refuse de démarrer sans elle. Valeur acceptée : `simulated` |
+| `MOVEMENT_LOG_PATH` | Fichier journal des mouvements (historique et audit), une ligne JSON par mouvement accepté. Obligatoire, sans valeur par défaut |
 | `API_TOKEN` | Jeton d'exploitation, d'au moins 32 caractères |
 | `HEARTBEAT_TIMEOUT_S` | Délai sans battement avant la position assise (2 par défaut) |
 | `CORS_ORIGINS` | Origines de navigateur autorisées, séparées par des virgules. Vide : aucune origine autorisée |
