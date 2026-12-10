@@ -27,6 +27,8 @@ servers:
 security:
   - operatorToken: []
 tags:
+  - name: health
+    description: Sonde de santé, sans jeton.
   - name: telemetry
     description: Lecture de l'état du robot.
   - name: posture
@@ -39,6 +41,32 @@ tags:
     description: Pulsation de l'interface de l'opérateur.
 
 paths:
+  /health:
+    # Outside /v1 and without token: a probe is not part of the versioned API.
+    servers:
+      - url: http://{host}:{port}
+        variables:
+          host:
+            default: localhost
+          port:
+            default: "8000"
+    get:
+      tags: [health]
+      operationId: getHealth
+      summary: Sonde de santé
+      description: |
+        Indique que le service répond. Sans jeton, hors du préfixe `/v1`, sans effet de bord.
+      security: []
+      responses:
+        "200":
+          description: Le service répond.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+              example: { status: ok }
+        "405": { $ref: "#/components/responses/MethodNotAllowed" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
   /telemetry:
     get:
       tags: [telemetry]
@@ -122,7 +150,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Movement" }
               example:
-                id: "mv-0001"
+                id: "mv-3f9a1c2b7d4e"
                 type: walk
                 direction: forward
                 speed: 40
@@ -154,7 +182,7 @@ paths:
               schema: { $ref: "#/components/schemas/PageOfMovements" }
               example:
                 elements:
-                  - id: "mv-0001"
+                  - id: "mv-3f9a1c2b7d4e"
                     type: walk
                     direction: forward
                     speed: 40
@@ -181,7 +209,7 @@ paths:
           required: true
           description: Identifiant du mouvement, renvoyé à sa création.
           schema: { type: string, minLength: 1 }
-          example: "mv-0001"
+          example: "mv-3f9a1c2b7d4e"
       responses:
         "200":
           description: Le mouvement demandé.
@@ -189,7 +217,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Movement" }
               example:
-                id: "mv-0001"
+                id: "mv-3f9a1c2b7d4e"
                 type: walk
                 direction: forward
                 speed: 40
@@ -271,6 +299,12 @@ components:
         Jeton de l'opérateur, envoyé dans `Authorization: Bearer <jeton>`.
 
   schemas:
+    Health:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status: { const: ok }
     Posture:
       type: string
       enum: [sitting, standing, moving]
