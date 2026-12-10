@@ -1,13 +1,14 @@
 """Accepted movement orders are written once in the append-only log."""
 
 import json
-from datetime import datetime
+from datetime import UTC, datetime
 
+import pytest
 from fastapi.testclient import TestClient
 
-from picrawler_backend.adapters import JsonLinesMovementLog
+from picrawler_backend.adapters import JsonLinesMovementLog, SimulatedRobot
 from picrawler_backend.api import create_app
-from picrawler_backend.domain import MovementLog
+from picrawler_backend.domain import Movement, MovementLog, MovementType
 
 from .conftest import AUTH, TOKEN
 
@@ -117,10 +118,13 @@ def test_history_is_empty_before_any_movement(client):
 
     assert response.status_code == 200
     assert response.headers["content-type"] == "application/json"
-    assert response.json() == []
+    assert response.json() == {
+        "elements": [],
+        "pagination": {"page": 1, "limit": 20, "total": 0},
+    }
 
 
-def test_history_lists_the_movements_oldest_first(client, assert_schema):
+def test_history_lists_the_movements_newest_first(client, assert_schema):
     first = client.post("/v1/movements", json=WALK, headers=AUTH).json()
     second = client.post(
         "/v1/movements", json={"type": "turn", "direction": "left", "speed": 30}, headers=AUTH
@@ -129,9 +133,8 @@ def test_history_lists_the_movements_oldest_first(client, assert_schema):
     response = client.get("/v1/movements", headers=AUTH)
 
     body = response.json()
-    assert [m["id"] for m in body] == [first["id"], second["id"]]
-    for movement in body:
-        assert_schema(movement, "Movement")
+    assert_schema(body, "PageOfMovements")
+    assert [m["id"] for m in body["elements"]] == [second["id"], first["id"]]
 
 
 def test_history_survives_a_restart(simulator, movement_log_path):
@@ -145,7 +148,7 @@ def test_history_survives_a_restart(simulator, movement_log_path):
     )
     listed = TestClient(second_app).get("/v1/movements", headers=AUTH).json()
 
-    assert listed == [created]
+    assert listed["elements"] == [created]
 
 
 def test_one_movement_is_read_by_its_id(client, assert_schema):
@@ -180,3 +183,77 @@ def test_reading_neither_logs_nor_moves(client, simulator, movement_log_path):
 
     assert len(logged(movement_log_path)) == 1
     assert (simulator.pose.x_cm, simulator.pose.heading_deg) == pose
+
+
+def seeded_client(movement_log_path, count: int) -> TestClient:
+    """A client whose history already holds ``count`` movements (mv-0000 is the oldest)."""
+    log = JsonLinesMovementLog(movement_log_path)
+    for i in range(count):
+        log.record(
+            Movement(
+                id=f"mv-{i:04d}",
+                type=MovementType.WALK,
+                direction="forward",
+                speed=40,
+                requested_at=datetime(2026, 12, 10, 9, 0, i, tzinfo=UTC),
+            )
+        )
+    return TestClient(create_app(robot=SimulatedRobot(), api_token=TOKEN, movement_log=log))
+
+
+def test_pagination_defaults_to_the_first_20_newest(movement_log_path, assert_schema):
+    client = seeded_client(movement_log_path, 25)
+
+    body = client.get("/v1/movements", headers=AUTH).json()
+
+    assert_schema(body, "PageOfMovements")
+    assert body["pagination"] == {"page": 1, "limit": 20, "total": 25}
+    assert len(body["elements"]) == 20
+    assert body["elements"][0]["id"] == "mv-0024"
+    assert body["elements"][-1]["id"] == "mv-0005"
+
+
+def test_pagination_next_page_holds_the_oldest(movement_log_path):
+    client = seeded_client(movement_log_path, 25)
+
+    body = client.get("/v1/movements?page=2", headers=AUTH).json()
+
+    assert [m["id"] for m in body["elements"]] == [f"mv-{i:04d}" for i in range(4, -1, -1)]
+    assert body["pagination"] == {"page": 2, "limit": 20, "total": 25}
+
+
+def test_pagination_with_a_limit(movement_log_path):
+    client = seeded_client(movement_log_path, 25)
+
+    body = client.get("/v1/movements?page=3&limit=10", headers=AUTH).json()
+
+    assert [m["id"] for m in body["elements"]] == [f"mv-{i:04d}" for i in range(4, -1, -1)]
+    assert body["pagination"] == {"page": 3, "limit": 10, "total": 25}
+
+
+def test_page_after_the_last_is_empty_not_an_error(movement_log_path):
+    client = seeded_client(movement_log_path, 3)
+
+    response = client.get("/v1/movements?page=9", headers=AUTH)
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "elements": [],
+        "pagination": {"page": 9, "limit": 20, "total": 3},
+    }
+
+
+@pytest.mark.parametrize(
+    ("query", "pointer"),
+    [
+        ("page=0", "#/page"),
+        ("limit=0", "#/limit"),
+        ("limit=101", "#/limit"),
+        ("limit=abc", "#/limit"),
+    ],
+)
+def test_422_when_pagination_is_out_of_limits(client, assert_problem, query, pointer):
+    response = client.get(f"/v1/movements?{query}", headers=AUTH)
+
+    body = assert_problem(response, 422, "validation-failed", "ValidationProblem")
+    assert [e["pointer"] for e in body["errors"]] == [pointer]

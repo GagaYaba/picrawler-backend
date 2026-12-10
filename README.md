@@ -33,6 +33,8 @@ Le matériel est derrière une seule interface, `RobotPort`. Le reste du backend
 | `/v1/telemetry` | GET | Mesures du robot |
 | `/v1/posture` | PUT | Posture cible (assis, debout) |
 | `/v1/movements` | POST | Déplacement (marche, rotation), par `SafeRobot` |
+| `/v1/movements` | GET | Historique des mouvements, du plus récent au plus ancien, paginé (`page`, `limit` ≤ 100) |
+| `/v1/movements/{id}` | GET | Un mouvement de l'historique |
 | `/v1/emergency-stop` | PUT | Enclenche (`active: true`) ou relâche l'arrêt d'urgence |
 
 Contrat de référence : `docs/web-services/openapi.yaml`. Champs JSON en camelCase, erreurs en `application/problem+json`.

@@ -80,6 +80,8 @@ def _field_detail(error: dict[str, Any]) -> str:
         return "champ obligatoire"
     if kind == "greater_than_equal":
         return f"doit valoir au moins {error['ctx']['ge']}"
+    if kind == "less_than_equal":
+        return f"doit valoir au plus {error['ctx']['le']}"
     if kind in ("literal_error", "enum"):
         return "valeur non prise en charge"
     if kind == "extra_forbidden":

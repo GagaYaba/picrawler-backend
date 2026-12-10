@@ -138,26 +138,30 @@ paths:
       operationId: listMovements
       summary: Lister l'historique des mouvements
       description: |
-        Renvoie tous les mouvements enregistrés, du plus ancien au plus récent. Lecture sans
-        effet de bord, idempotente. Liste vide si aucun mouvement n'a été ordonné.
+        Renvoie une page de l'historique, du plus récent au plus ancien. Lecture sans effet de
+        bord, idempotente. Une page au-delà de la dernière renvoie `elements` vide.
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Limit"
       responses:
         "200":
-          description: Historique des mouvements.
+          description: Une page de l'historique des mouvements.
           content:
             application/json:
-              schema:
-                type: array
-                items: { $ref: "#/components/schemas/Movement" }
+              schema: { $ref: "#/components/schemas/PageOfMovements" }
               example:
-                - id: "mv-0001"
-                  type: walk
-                  direction: forward
-                  speed: 40
-                  requestedAt: "2026-12-10T09:30:00+01:00"
+                elements:
+                  - id: "mv-0001"
+                    type: walk
+                    direction: forward
+                    speed: 40
+                    requestedAt: "2026-12-10T09:30:00+01:00"
+                pagination: { page: 1, limit: 20, total: 1 }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
         "405": { $ref: "#/components/responses/MethodNotAllowed" }
         "406": { $ref: "#/components/responses/NotAcceptable" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
         "500": { $ref: "#/components/responses/InternalError" }
 
   /movements/{id}:
@@ -244,6 +248,18 @@ paths:
         "500": { $ref: "#/components/responses/InternalError" }
 
 components:
+  parameters:
+    Page:
+      name: page
+      in: query
+      description: Numéro de page, à partir de 1.
+      schema: { type: integer, minimum: 1, default: 1 }
+    Limit:
+      name: limit
+      in: query
+      description: Éléments par page, 100 au plus.
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+
   securitySchemes:
     operatorToken:
       type: http
@@ -335,6 +351,24 @@ components:
           type: string
           format: date-time
           description: Date de l'ordre, ISO 8601 avec fuseau horaire.
+    Pagination:
+      type: object
+      required: [page, limit, total]
+      properties:
+        page: { type: integer, minimum: 1 }
+        limit: { type: integer, minimum: 1, maximum: 100 }
+        total:
+          type: integer
+          minimum: 0
+          description: Nombre d'éléments au total, toutes pages confondues.
+    PageOfMovements:
+      type: object
+      required: [elements, pagination]
+      properties:
+        elements:
+          type: array
+          items: { $ref: "#/components/schemas/Movement" }
+        pagination: { $ref: "#/components/schemas/Pagination" }
     EmergencyStopRequest:
       type: object
       additionalProperties: false
@@ -460,8 +494,9 @@ components:
     Unprocessable:
       description: |
         Requête lisible, mais valeurs invalides : vitesse hors de 20 à 70
-        (`speed-out-of-range`), valeur d'énumération inconnue ou champ inconnu, par exemple
-        `steps` envoyé par un ancien client (`validation-failed`).
+        (`speed-out-of-range`), valeur d'énumération inconnue, champ inconnu (par exemple
+        `steps` envoyé par un ancien client) ou paramètre de requête hors limites, comme
+        `limit` au-dessus de 100 (`validation-failed`).
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/ValidationProblem" }
