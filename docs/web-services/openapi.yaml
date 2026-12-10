@@ -3,6 +3,9 @@ info:
   title: API de contrôle de PiWee
   version: 1.0.0
   summary: Contrat de l'API de contrôle de PiWee, version 1.
+  contact:
+    name: Gaëlle Lanic
+    email: gaelle.lanic@ynov.com
   description: |
     API de contrôle du robot PiWee (SunFounder PiCrawler). Elle suit le niveau 2 du modèle
     de Richardson : préfixe `/v1`, ressources en noms au pluriel et en anglais, verbes HTTP
