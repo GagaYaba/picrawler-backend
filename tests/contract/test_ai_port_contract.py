@@ -9,7 +9,7 @@ from collections.abc import Callable
 
 import pytest
 
-from picrawler_backend.adapters import FakeAI
+from picrawler_backend.adapters import FakeAI, RemoteAI
 from picrawler_backend.domain import (
     AIPort,
     AssistantMode,
@@ -20,9 +20,12 @@ from picrawler_backend.domain import (
     ReplyChunk,
     TextUtterance,
 )
+from tests.support import fake_service
 
 IMPLEMENTATIONS: dict[str, Callable[[], AIPort]] = {
     "fake": lambda: FakeAI(("Un.", "Deux.", "Trois."), Emotion.HAPPY),
+    "remote": lambda: RemoteAI("http://svc", fake_service.client()),
+    "degradable_remote": lambda: DegradableAI(RemoteAI("http://svc", fake_service.client())),
     "degradable_fake": lambda: DegradableAI(FakeAI(("Un.", "Deux.", "Trois."), Emotion.HAPPY)),
 }
 
