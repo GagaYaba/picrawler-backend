@@ -82,3 +82,14 @@ class MovementResponse(ApiModel):
             speed=movement.speed,
             requested_at=movement.requested_at,
         )
+
+
+class Pagination(ApiModel):
+    page: int
+    limit: int
+    total: int
+
+
+class PageOfMovements(ApiModel):
+    elements: list[MovementResponse]
+    pagination: Pagination

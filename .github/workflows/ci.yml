@@ -47,3 +47,17 @@ jobs:
 
       - name: Dependency vulnerability audit
         run: pip-audit --skip-editable
+
+  contract:
+    name: OpenAPI contract (Spectral)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Lint the OpenAPI contract
+        run: npx --yes @stoplight/spectral-cli@6 lint docs/web-services/openapi.yaml --fail-severity=warn

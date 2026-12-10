@@ -11,7 +11,7 @@ def test_routes_are_the_ones_of_the_contract(client, contract):
     served = {
         (method, path.removeprefix("/v1"))
         for path, item in client.app.openapi()["paths"].items()
-        if path.startswith("/v1")
+        if path.startswith("/v1") or path == "/health"
         for method in item
     }
     documented = {
@@ -21,6 +21,13 @@ def test_routes_are_the_ones_of_the_contract(client, contract):
         if method in {"get", "put", "post", "delete", "patch"}
     }
     assert served == documented
+
+
+def test_health_matches_schema(client, assert_schema):
+    response = client.get("/health")
+
+    assert response.status_code == 200
+    assert_schema(response.json(), "Health")
 
 
 def test_telemetry_matches_schema(client, assert_schema):
@@ -69,5 +76,8 @@ def test_204_responses_have_no_body(client):
 
 def test_every_operation_documents_the_problems_of_the_framework(contract):
     for path, item in contract["paths"].items():
-        for operation in item.values():
-            assert {"404", "405", "500"} <= set(operation["responses"]), path
+        # The probe has one path and no body: an unknown path cannot reach it.
+        expected = {"405", "500"} if path == "/health" else {"404", "405", "500"}
+        for operation in (item.get("get"), item.get("put"), item.get("post")):
+            if operation:
+                assert expected <= set(operation["responses"]), path

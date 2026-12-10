@@ -3,6 +3,9 @@ info:
   title: API de contrôle de PiWee
   version: 1.0.0
   summary: Contrat de l'API de contrôle de PiWee, version 1.
+  contact:
+    name: Gaëlle Lanic
+    email: gaelle.lanic@ynov.com
   description: |
     API de contrôle du robot PiWee (SunFounder PiCrawler). Elle suit le niveau 2 du modèle
     de Richardson : préfixe `/v1`, ressources en noms au pluriel et en anglais, verbes HTTP
@@ -24,6 +27,8 @@ servers:
 security:
   - operatorToken: []
 tags:
+  - name: health
+    description: Sonde de santé, sans jeton.
   - name: telemetry
     description: Lecture de l'état du robot.
   - name: posture
@@ -36,6 +41,32 @@ tags:
     description: Pulsation de l'interface de l'opérateur.
 
 paths:
+  /health:
+    # Outside /v1 and without token: a probe is not part of the versioned API.
+    servers:
+      - url: http://{host}:{port}
+        variables:
+          host:
+            default: localhost
+          port:
+            default: "8000"
+    get:
+      tags: [health]
+      operationId: getHealth
+      summary: Sonde de santé
+      description: |
+        Indique que le service répond. Sans jeton, hors du préfixe `/v1`, sans effet de bord.
+      security: []
+      responses:
+        "200":
+          description: Le service répond.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+              example: { status: ok }
+        "405": { $ref: "#/components/responses/MethodNotAllowed" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
   /telemetry:
     get:
       tags: [telemetry]
@@ -119,7 +150,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Movement" }
               example:
-                id: "mv-0001"
+                id: "mv-3f9a1c2b7d4e"
                 type: walk
                 direction: forward
                 speed: 40
@@ -132,6 +163,69 @@ paths:
         "409": { $ref: "#/components/responses/EmergencyStopActive" }
         "415": { $ref: "#/components/responses/UnsupportedMediaType" }
         "422": { $ref: "#/components/responses/Unprocessable" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    get:
+      tags: [movements]
+      operationId: listMovements
+      summary: Lister l'historique des mouvements
+      description: |
+        Renvoie une page de l'historique, du plus récent au plus ancien. Lecture sans effet de
+        bord, idempotente. Une page au-delà de la dernière renvoie `elements` vide.
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Une page de l'historique des mouvements.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PageOfMovements" }
+              example:
+                elements:
+                  - id: "mv-3f9a1c2b7d4e"
+                    type: walk
+                    direction: forward
+                    speed: 40
+                    requestedAt: "2026-12-10T09:30:00+01:00"
+                pagination: { page: 1, limit: 20, total: 1 }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "405": { $ref: "#/components/responses/MethodNotAllowed" }
+        "406": { $ref: "#/components/responses/NotAcceptable" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /movements/{id}:
+    get:
+      tags: [movements]
+      operationId: getMovement
+      summary: Lire un mouvement
+      description: |
+        Renvoie un mouvement de l'historique d'après son identifiant. Lecture sans effet de
+        bord, idempotente.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Identifiant du mouvement, renvoyé à sa création.
+          schema: { type: string, minLength: 1 }
+          example: "mv-3f9a1c2b7d4e"
+      responses:
+        "200":
+          description: Le mouvement demandé.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Movement" }
+              example:
+                id: "mv-3f9a1c2b7d4e"
+                type: walk
+                direction: forward
+                speed: 40
+                requestedAt: "2026-12-10T09:30:00+01:00"
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "405": { $ref: "#/components/responses/MethodNotAllowed" }
+        "406": { $ref: "#/components/responses/NotAcceptable" }
         "500": { $ref: "#/components/responses/InternalError" }
 
   /emergency-stop:
@@ -185,6 +279,18 @@ paths:
         "500": { $ref: "#/components/responses/InternalError" }
 
 components:
+  parameters:
+    Page:
+      name: page
+      in: query
+      description: Numéro de page, à partir de 1.
+      schema: { type: integer, minimum: 1, default: 1 }
+    Limit:
+      name: limit
+      in: query
+      description: Éléments par page, 100 au plus.
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+
   securitySchemes:
     operatorToken:
       type: http
@@ -193,6 +299,12 @@ components:
         Jeton de l'opérateur, envoyé dans `Authorization: Bearer <jeton>`.
 
   schemas:
+    Health:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status: { const: ok }
     Posture:
       type: string
       enum: [sitting, standing, moving]
@@ -276,6 +388,24 @@ components:
           type: string
           format: date-time
           description: Date de l'ordre, ISO 8601 avec fuseau horaire.
+    Pagination:
+      type: object
+      required: [page, limit, total]
+      properties:
+        page: { type: integer, minimum: 1 }
+        limit: { type: integer, minimum: 1, maximum: 100 }
+        total:
+          type: integer
+          minimum: 0
+          description: Nombre d'éléments au total, toutes pages confondues.
+    PageOfMovements:
+      type: object
+      required: [elements, pagination]
+      properties:
+        elements:
+          type: array
+          items: { $ref: "#/components/schemas/Movement" }
+        pagination: { $ref: "#/components/schemas/Pagination" }
     EmergencyStopRequest:
       type: object
       additionalProperties: false
@@ -352,7 +482,7 @@ components:
             status: 401
             detail: jeton absent ou invalide
     NotFound:
-      description: Chemin inconnu.
+      description: Chemin inconnu, ou mouvement absent de l'historique.
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
@@ -401,8 +531,9 @@ components:
     Unprocessable:
       description: |
         Requête lisible, mais valeurs invalides : vitesse hors de 20 à 70
-        (`speed-out-of-range`), valeur d'énumération inconnue ou champ inconnu, par exemple
-        `steps` envoyé par un ancien client (`validation-failed`).
+        (`speed-out-of-range`), valeur d'énumération inconnue, champ inconnu (par exemple
+        `steps` envoyé par un ancien client) ou paramètre de requête hors limites, comme
+        `limit` au-dessus de 100 (`validation-failed`).
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/ValidationProblem" }
