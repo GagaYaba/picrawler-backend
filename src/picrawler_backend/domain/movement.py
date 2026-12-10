@@ -36,3 +36,11 @@ class MovementLog(ABC):
     @abstractmethod
     def record(self, movement: Movement) -> None:
         """Record an accepted movement, once. Raises if the entry cannot be written."""
+
+    @abstractmethod
+    def read_all(self) -> list[Movement]:
+        """All recorded movements, oldest first."""
+
+    @abstractmethod
+    def read(self, movement_id: str) -> Movement | None:
+        """One recorded movement, or None if the identifier is unknown."""

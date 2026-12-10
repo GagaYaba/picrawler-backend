@@ -97,6 +97,12 @@ def test_robot_does_not_move_when_the_log_write_fails(simulator, assert_problem)
         def record(self, movement):
             raise OSError("disk full")
 
+        def read_all(self):
+            return []
+
+        def read(self, movement_id):
+            return None
+
     app = create_app(robot=simulator, api_token=TOKEN, movement_log=BrokenLog())
     client = TestClient(app, raise_server_exceptions=False)
 
@@ -104,3 +110,73 @@ def test_robot_does_not_move_when_the_log_write_fails(simulator, assert_problem)
 
     assert_problem(response, 500, None)
     assert simulator.pose.x_cm == 0.0
+
+
+def test_history_is_empty_before_any_movement(client):
+    response = client.get("/v1/movements", headers=AUTH)
+
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "application/json"
+    assert response.json() == []
+
+
+def test_history_lists_the_movements_oldest_first(client, assert_schema):
+    first = client.post("/v1/movements", json=WALK, headers=AUTH).json()
+    second = client.post(
+        "/v1/movements", json={"type": "turn", "direction": "left", "speed": 30}, headers=AUTH
+    ).json()
+
+    response = client.get("/v1/movements", headers=AUTH)
+
+    body = response.json()
+    assert [m["id"] for m in body] == [first["id"], second["id"]]
+    for movement in body:
+        assert_schema(movement, "Movement")
+
+
+def test_history_survives_a_restart(simulator, movement_log_path):
+    first_app = create_app(
+        robot=simulator, api_token=TOKEN, movement_log=JsonLinesMovementLog(movement_log_path)
+    )
+    created = TestClient(first_app).post("/v1/movements", json=WALK, headers=AUTH).json()
+
+    second_app = create_app(
+        robot=simulator, api_token=TOKEN, movement_log=JsonLinesMovementLog(movement_log_path)
+    )
+    listed = TestClient(second_app).get("/v1/movements", headers=AUTH).json()
+
+    assert listed == [created]
+
+
+def test_one_movement_is_read_by_its_id(client, assert_schema):
+    created = client.post("/v1/movements", json=WALK, headers=AUTH).json()
+
+    response = client.get(f"/v1/movements/{created['id']}", headers=AUTH)
+
+    assert response.status_code == 200
+    assert_schema(response.json(), "Movement")
+    assert response.json() == created
+
+
+def test_unknown_movement_is_a_404_problem(client, assert_problem):
+    response = client.get("/v1/movements/mv-unknown", headers=AUTH)
+
+    assert_problem(response, 404, "not-found")
+
+
+def test_reading_the_history_needs_the_token_and_json(client, assert_problem):
+    assert_problem(client.get("/v1/movements"), 401, "unauthorized")
+    assert_problem(client.get("/v1/movements/mv-1"), 401, "unauthorized")
+    refused = client.get("/v1/movements", headers={**AUTH, "Accept": "text/html"})
+    assert_problem(refused, 406, "not-acceptable")
+
+
+def test_reading_neither_logs_nor_moves(client, simulator, movement_log_path):
+    created = client.post("/v1/movements", json=WALK, headers=AUTH).json()
+    pose = (simulator.pose.x_cm, simulator.pose.heading_deg)
+
+    client.get("/v1/movements", headers=AUTH)
+    client.get(f"/v1/movements/{created['id']}", headers=AUTH)
+
+    assert len(logged(movement_log_path)) == 1
+    assert (simulator.pose.x_cm, simulator.pose.heading_deg) == pose

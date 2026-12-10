@@ -12,7 +12,7 @@ from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, FastAPI, Request, Response
+from fastapi import APIRouter, Depends, FastAPI, Path, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
@@ -194,6 +194,17 @@ def create_app(
             await safe_robot.walk(Direction(request.direction), request.speed)
         else:
             await safe_robot.turn(TurnDirection(request.direction), request.speed)
+        return MovementResponse.from_domain(movement)
+
+    @v1.get("/movements", dependencies=json_out)
+    async def list_movements() -> list[MovementResponse]:
+        return [MovementResponse.from_domain(m) for m in history.read_all()]
+
+    @v1.get("/movements/{id}", dependencies=json_out)
+    async def get_movement(movement_id: Annotated[str, Path(alias="id")]) -> MovementResponse:
+        movement = history.read(movement_id)
+        if movement is None:
+            raise ApiProblem(404, detail="mouvement introuvable")
         return MovementResponse.from_domain(movement)
 
     @v1.put("/emergency-stop", status_code=204, dependencies=with_body)

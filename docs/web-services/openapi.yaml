@@ -133,6 +133,65 @@ paths:
         "415": { $ref: "#/components/responses/UnsupportedMediaType" }
         "422": { $ref: "#/components/responses/Unprocessable" }
         "500": { $ref: "#/components/responses/InternalError" }
+    get:
+      tags: [movements]
+      operationId: listMovements
+      summary: Lister l'historique des mouvements
+      description: |
+        Renvoie tous les mouvements enregistrés, du plus ancien au plus récent. Lecture sans
+        effet de bord, idempotente. Liste vide si aucun mouvement n'a été ordonné.
+      responses:
+        "200":
+          description: Historique des mouvements.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Movement" }
+              example:
+                - id: "mv-0001"
+                  type: walk
+                  direction: forward
+                  speed: 40
+                  requestedAt: "2026-12-10T09:30:00+01:00"
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "405": { $ref: "#/components/responses/MethodNotAllowed" }
+        "406": { $ref: "#/components/responses/NotAcceptable" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /movements/{id}:
+    get:
+      tags: [movements]
+      operationId: getMovement
+      summary: Lire un mouvement
+      description: |
+        Renvoie un mouvement de l'historique d'après son identifiant. Lecture sans effet de
+        bord, idempotente.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Identifiant du mouvement, renvoyé à sa création.
+          schema: { type: string, minLength: 1 }
+          example: "mv-0001"
+      responses:
+        "200":
+          description: Le mouvement demandé.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Movement" }
+              example:
+                id: "mv-0001"
+                type: walk
+                direction: forward
+                speed: 40
+                requestedAt: "2026-12-10T09:30:00+01:00"
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "405": { $ref: "#/components/responses/MethodNotAllowed" }
+        "406": { $ref: "#/components/responses/NotAcceptable" }
+        "500": { $ref: "#/components/responses/InternalError" }
 
   /emergency-stop:
     put:
@@ -352,7 +411,7 @@ components:
             status: 401
             detail: jeton absent ou invalide
     NotFound:
-      description: Chemin inconnu.
+      description: Chemin inconnu, ou mouvement absent de l'historique.
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
