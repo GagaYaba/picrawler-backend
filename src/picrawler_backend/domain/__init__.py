@@ -1,5 +1,25 @@
 """Domain layer: robot interface and data types, independent of any framework."""
 
+from picrawler_backend.domain.ai_port import (
+    AIBudgetBlockedError,
+    AIDisabledError,
+    AIError,
+    AIInvalidReplyError,
+    AIPort,
+    AIQuietHoursError,
+    AITimeoutError,
+    AIUnavailableError,
+    AssistantMode,
+    AssistantRequest,
+    AssistantStatus,
+    AudioUtterance,
+    BlockedReason,
+    Emotion,
+    ReplyChunk,
+    TextUtterance,
+    parse_emotion,
+)
+from picrawler_backend.domain.degraded_ai import DegradableAI, DisabledAI
 from picrawler_backend.domain.movement import Movement, MovementLog, MovementType, new_movement_id
 from picrawler_backend.domain.robot_port import (
     Direction,
@@ -20,6 +40,25 @@ from picrawler_backend.domain.safety import (
 from picrawler_backend.domain.watchdog import ConnectionWatchdog
 
 __all__ = [
+    "AIBudgetBlockedError",
+    "AIDisabledError",
+    "AIError",
+    "AIInvalidReplyError",
+    "AIPort",
+    "AIQuietHoursError",
+    "AITimeoutError",
+    "AIUnavailableError",
+    "AssistantMode",
+    "AssistantRequest",
+    "AssistantStatus",
+    "AudioUtterance",
+    "BlockedReason",
+    "DegradableAI",
+    "DisabledAI",
+    "Emotion",
+    "ReplyChunk",
+    "TextUtterance",
+    "parse_emotion",
     "MAX_SAFE_SPEED",
     "MIN_INTERVAL_S",
     "MIN_SAFE_SPEED",
